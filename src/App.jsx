@@ -343,34 +343,30 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHors
       </div>
 
       <div style={CARD}>
-        <div style={{ display:"grid", gridTemplateColumns:"30px 1fr 68px auto", gap:6, marginBottom:8, fontSize:11, color:"#94a3b8" }}>
-          <div style={{ textAlign:"center" }}>番</div><div>馬名</div>
-          <div style={{ textAlign:"center" }}>オッズ</div>
-          <div style={{ textAlign:"center", fontSize:10 }}>◎○▲△×</div>
-        </div>
         {rows.map((h, i) => (
-          <div key={h.num} style={{ display:"grid", gridTemplateColumns:"30px 1fr 68px auto", gap:6, marginBottom:7, alignItems:"center", opacity:h.scratched ? 0.45 : 1 }}>
-            <div style={{ textAlign:"center", fontWeight:800, fontSize:13, color:"#fff", background:"#334155", borderRadius:6, padding:"5px 0" }}>{h.num}</div>
-            <div>
+          <div key={h.num} style={{ padding:"8px 0", borderBottom:"1px solid #f1f5f9", opacity:h.scratched ? 0.45 : 1 }}>
+            <div style={{ display:"grid", gridTemplateColumns:"30px 1fr 76px", gap:8, alignItems:"center" }}>
+              <div style={{ textAlign:"center", fontWeight:800, fontSize:13, color:"#fff", background:"#334155", borderRadius:6, padding:"6px 0" }}>{h.num}</div>
               <input aria-label={`${h.num}番 馬名`} disabled={h.scratched}
                 style={{ ...INP, background:h.name ? "#fff" : "#f8fafc", textDecoration:h.scratched ? "line-through" : "none" }}
                 placeholder="馬名" value={h.name} onChange={e => setHorseField(i, "name", e.target.value)} />
-              {h.fukuLow && !h.scratched && <div style={{ fontSize:10, color:"#94a3b8", marginTop:2 }}>複勝 {h.fukuLow}〜{h.fukuHigh}倍</div>}
+              {h.scratched
+                ? <div style={{ textAlign:"center", fontSize:12, fontWeight:700, color:"#dc2626" }}>取消</div>
+                : <input aria-label={`${h.num}番 オッズ`} style={INP} type="number" inputMode="decimal" step="0.1" min="1"
+                    placeholder="倍" value={h.odds} onChange={e => setHorseField(i, "odds", e.target.value)} />}
             </div>
-            {h.scratched
-              ? <div style={{ textAlign:"center", fontSize:12, fontWeight:700, color:"#dc2626" }}>取消</div>
-              : <input aria-label={`${h.num}番 オッズ`} style={INP} type="number" inputMode="decimal" step="0.1" min="1"
-                  placeholder="倍" value={h.odds} onChange={e => setHorseField(i, "odds", e.target.value)} />}
-            <div style={{ display:"flex", gap:2 }} role="group" aria-label={`${h.num}番の印`}>
-              {MARKS.map(m => (
-                <button key={m} disabled={h.scratched} style={{ ...markBtnStyle(m, h.mark===m), minWidth:30, padding:"5px 6px", fontSize:13 }}
-                  onClick={() => toggleMark(i, m)} aria-pressed={h.mark===m} aria-label={`${h.num}番に${m}`}>{m}</button>
-              ))}
-            </div>
+            {!h.scratched && (
+              <div style={{ display:"flex", gap:4, marginTop:6, marginLeft:38 }} role="group" aria-label={`${h.num}番の印`}>
+                {MARKS.map(m => (
+                  <button key={m} style={{ ...markBtnStyle(m, h.mark===m), flex:1, minWidth:0, padding:"6px 0", fontSize:14 }}
+                    onClick={() => toggleMark(i, m)} aria-pressed={h.mark===m} aria-label={`${h.num}番に${m}`}>{m}</button>
+                ))}
+              </div>
+            )}
           </div>
         ))}
         <div style={{ marginTop:8, fontSize:11, color:"#94a3b8" }}>
-          ◎○は1頭のみ / ▲△×は複数頭につけられます。入力内容はこの端末に自動保存されます。
+          印: ◎○は1頭のみ / ▲△×は複数頭OK。入力内容はこの端末に自動保存されます。
         </div>
       </div>
 
@@ -502,9 +498,10 @@ function SettingTab({ betType, partnerMarks, isLegs1, previewCount, changeBetTyp
 }
 
 /* ================================================================
-   RedistributePanel — 入力済みオッズで賭け金を再配分
+   AdjustPanel — 賭け金のまとめ調整（折りたたみ）
 ================================================================ */
-function RedistributePanel({ bets, defaultBudget, defaultTarget, onApply }) {
+function AdjustPanel({ bets, defaultBudget, defaultTarget, onApply, applyAllStakes }) {
+  const [open,   setOpen]   = useState(false);
   const [budget, setBudget] = useState(defaultBudget ? String(defaultBudget) : "");
   const [target, setTarget] = useState(defaultTarget ? String(defaultTarget) : "");
   const [msg,    setMsg]    = useState(null);
@@ -515,35 +512,50 @@ function RedistributePanel({ bets, defaultBudget, defaultTarget, onApply }) {
       const next  = redistribute(bets, mode, Number(budget), Number(target));
       const total = next.reduce((s, b) => s + b.stake, 0);
       onApply(next, { budget: Number(budget) > 0 ? Number(budget) : total, count:next.length, stakeMode:mode, perStake:null, total });
-      setMsg({ type:"success", text:`✅ 再配分しました（合計 ¥${fmt(total)}）` });
+      setMsg({ type:"success", text:`✅ 配分しました（合計 ¥${fmt(total)}）` });
     } catch(e) { setMsg({ type:"error", text:`❌ ${e.message}` }); }
   }
+  const smallBtn = { ...btn(true,"#2563eb"), flex:1, padding:"10px 0", fontSize:12, whiteSpace:"nowrap" };
 
   return (
-    <div style={{ ...CARD, border:"2px solid #8b5cf6" }}>
-      <div style={{ fontSize:13, fontWeight:700, color:"#6d28d9", marginBottom:4 }}>⚖️ オッズ入力後に賭け金を再配分</div>
-      <div style={{ fontSize:12, color:"#94a3b8", marginBottom:10 }}>
-        各買い目のオッズを入力済み：<strong style={{ color:filled === bets.length ? "#065f46" : "#dc2626" }}>{filled}/{bets.length}点</strong>
-        （推定オッズも使用。実際のオッズに直すと精度が上がります）
-      </div>
-      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginBottom:10 }}>
-        <div>
-          <label htmlFor="re-budget" style={{ fontSize:11, color:"#6d28d9", fontWeight:600, display:"block", marginBottom:4 }}>予算（円）</label>
-          <input id="re-budget" style={INP} type="number" inputMode="numeric" step="500" placeholder="例: 3000"
-            value={budget} onChange={e => { setBudget(e.target.value); setMsg(null); }} />
+    <div style={CARD}>
+      <button onClick={() => setOpen(o => !o)} aria-expanded={open}
+        style={{ width:"100%", display:"flex", justifyContent:"space-between", alignItems:"center", padding:0,
+          background:"transparent", border:"none", cursor:"pointer", fontSize:14, fontWeight:700, color:"#334155" }}>
+        <span>⚖️ 賭け金をまとめて調整</span>
+        <span style={{ color:"#94a3b8", fontSize:12 }}>{open ? "閉じる ▲" : "開く ▼"}</span>
+      </button>
+      {open && (
+        <div style={{ marginTop:12 }}>
+          <div style={{ fontSize:12, color:"#94a3b8", marginBottom:6 }}>全点を同じ金額に</div>
+          <div style={{ display:"flex", gap:8, marginBottom:14 }}>
+            {[100,200,500,1000].map(v => (
+              <button key={v} style={{ ...btn(false), flex:1, padding:"8px 0" }} onClick={() => applyAllStakes(v)}>{fmt(v)}円</button>
+            ))}
+          </div>
+          <div style={{ fontSize:12, color:"#94a3b8", marginBottom:6 }}>
+            予算・目標から配分（オッズ入力済み {filled}/{bets.length}点。推定オッズも使います）
+          </div>
+          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginBottom:10 }}>
+            <div>
+              <label htmlFor="re-budget" style={{ fontSize:11, color:"#64748b", fontWeight:600, display:"block", marginBottom:4 }}>予算（円）</label>
+              <input id="re-budget" style={INP} type="number" inputMode="numeric" step="500" placeholder="例: 3000"
+                value={budget} onChange={e => { setBudget(e.target.value); setMsg(null); }} />
+            </div>
+            <div>
+              <label htmlFor="re-target" style={{ fontSize:11, color:"#64748b", fontWeight:600, display:"block", marginBottom:4 }}>目標払戻額（円）</label>
+              <input id="re-target" style={INP} type="number" inputMode="numeric" step="1000" placeholder="未設定"
+                value={target} onChange={e => { setTarget(e.target.value); setMsg(null); }} />
+            </div>
+          </div>
+          <div style={{ display:"flex", gap:8 }}>
+            <button style={smallBtn} onClick={() => run("uniform")}>均等配分</button>
+            <button style={smallBtn} onClick={() => run("inverse")}>オッズ逆比例</button>
+            <button style={smallBtn} onClick={() => run("target")}>目標逆算</button>
+          </div>
+          <Msg msg={msg} />
         </div>
-        <div>
-          <label htmlFor="re-target" style={{ fontSize:11, color:"#dc2626", fontWeight:600, display:"block", marginBottom:4 }}>目標払戻額（円）</label>
-          <input id="re-target" style={INP} type="number" inputMode="numeric" step="1000" placeholder="未設定"
-            value={target} onChange={e => { setTarget(e.target.value); setMsg(null); }} />
-        </div>
-      </div>
-      <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
-        <button style={{ ...btn(true,"#2563eb"), flex:1, minWidth:90 }} onClick={() => run("uniform")}>均等配分</button>
-        <button style={{ ...btn(true,"#7c3aed"), flex:1, minWidth:90 }} onClick={() => run("inverse")}>オッズ逆比例</button>
-        <button style={{ ...btn(true,"#dc2626"), flex:1, minWidth:90 }} onClick={() => run("target")}>目標払戻で逆算</button>
-      </div>
-      <Msg msg={msg} />
+      )}
     </div>
   );
 }
@@ -560,6 +572,8 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
       </div>
     );
   }
+  const modeLabel = designResult ? ({ inverse:"オッズ逆比例", target:"目標払戻で逆算" })[designResult.stakeMode] || "均等" : null;
+  const hasEst    = bets.some(b => b.oddsEst && Number(b.resultOdds) === b.oddsEst.mid);
 
   return (
     <>
@@ -573,53 +587,37 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
         </div>
       )}
 
-      {designResult ? (
-        <div style={{ ...CARD, background:"linear-gradient(135deg,#4c1d95,#7c3aed)", color:"#fff" }}>
-          <div style={{ fontSize:12, opacity:0.8, marginBottom:8 }}>
-            💰 予算配分モード（{({ inverse:"オッズ逆比例配分", target:"目標払戻で逆算" })[designResult.stakeMode] || "均等配分"}）
+      {/* 合計（1か所にまとめる） */}
+      <div style={{ ...CARD, background:"linear-gradient(135deg,#1e3a8a,#2563eb)", color:"#fff" }}>
+        <div style={{ display:"flex", justifyContent:"space-around", textAlign:"center" }}>
+          <div>
+            <div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>馬券種</div>
+            <div style={{ fontWeight:800, fontSize:18 }}>{bt.name}</div>
+            <div style={{ fontSize:11, opacity:0.7 }}>{bt.legs > 1 ? "1頭軸流し" : "印の馬すべて"}</div>
           </div>
-          <div style={{ display:"flex", justifyContent:"space-around", textAlign:"center" }}>
-            {[["予算",`¥${fmt(designResult.budget)}`],["点数",`${designResult.count}点`],
-              ["合計",`¥${fmt(totalStake)}`]].map(([l,v]) => (
-              <div key={l}><div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>{l}</div><div style={{ fontWeight:800, fontSize:18 }}>{v}</div></div>
-            ))}
-          </div>
+          <div><div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>点数</div><div style={{ fontWeight:800, fontSize:22 }}>{bets.length}点</div></div>
+          <div><div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>合計投資</div><div style={{ fontWeight:800, fontSize:22 }}>¥{fmt(totalStake)}</div></div>
         </div>
-      ) : (
-        <div style={{ ...CARD, background:"linear-gradient(135deg,#1e3a8a,#2563eb)", color:"#fff" }}>
-          <div style={{ display:"flex", justifyContent:"space-around", textAlign:"center" }}>
-            <div>
-              <div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>馬券種</div>
-              <div style={{ fontWeight:800, fontSize:18 }}>{bt.name}</div>
-              <div style={{ fontSize:11, opacity:0.7 }}>{bt.legs > 1 ? "1頭軸流し" : "印の馬すべて"}</div>
-            </div>
-            <div><div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>点数</div><div style={{ fontWeight:800, fontSize:22 }}>{bets.length}点</div></div>
-            <div><div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>合計投資</div><div style={{ fontWeight:800, fontSize:22 }}>¥{fmt(totalStake)}</div></div>
+        {designResult && (
+          <div style={{ marginTop:10, fontSize:11, opacity:0.85, textAlign:"center" }}>
+            予算 ¥{fmt(designResult.budget)}{designResult.budget > totalStake ? `（端数 ¥${fmt(designResult.budget-totalStake)} 未使用）` : ""}　配分: {modeLabel}
           </div>
+        )}
+      </div>
+      {designResult && totalStake > designResult.budget && (
+        <div role="alert" style={{ marginBottom:12, padding:"8px 12px", background:"#fef2f2", borderRadius:8, fontSize:12, color:"#dc2626", fontWeight:700 }}>
+          ⚠️ 予算(¥{fmt(designResult.budget)})を ¥{fmt(totalStake-designResult.budget)} 超過しています
         </div>
       )}
 
-      <RedistributePanel bets={bets} defaultBudget={defaultBudget} defaultTarget={defaultTarget} onApply={onReplaceBets} />
-
+      {/* 買い目一覧 */}
       <div style={CARD}>
-        <div style={{ fontSize:12, color:"#94a3b8", marginBottom:8 }}>全点一括変更</div>
-        <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
-          {[100,200,500,1000].map(v => (
-            <button key={v} style={{ ...btn(false), padding:"6px 12px" }} onClick={() => applyAllStakes(v)}>{fmt(v)}円</button>
-          ))}
-        </div>
-      </div>
-
-      <div style={CARD}>
-        <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:6 }}>買い目一覧</div>
-        {bets.some(b => b.oddsEst && Number(b.resultOdds) === b.oddsEst.mid) && (
-          <div style={{ fontSize:12, color:"#92400e", background:"#fefce8", border:"1px solid #fde68a", padding:"8px 12px", borderRadius:8, marginBottom:12, lineHeight:1.6 }}>
-            ⚠️ オッズは<strong>単勝オッズからの推定値</strong>（控除率反映）で、幅を付けて表示しています。実際の払戻とは大きくずれることがあるので、買う前に実際のオッズを入力し直すと精度が上がります。
-          </div>
-        )}
-        {bets.some(b => b.aiLabel) && (
-          <div style={{ fontSize:12, color:"#1e40af", background:"#eff6ff", padding:"8px 12px", borderRadius:8, marginBottom:12 }}>
-            📊 パターンから採用した買い目です
+        <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:8 }}>買い目一覧</div>
+        {(hasEst || bets.some(b => b.aiLabel)) && (
+          <div style={{ fontSize:11, color:"#92400e", marginBottom:10, lineHeight:1.6 }}>
+            {hasEst && "⚠️ オッズは単勝オッズからの推定値（幅つき）です。実際のオッズを入れると正確になります。"}
+            {hasEst && bets.some(b => b.aiLabel) && " "}
+            {bets.some(b => b.aiLabel) && <span style={{ color:"#64748b" }}>📊 パターンから採用</span>}
           </div>
         )}
         {bets.map((bet, idx) => {
@@ -651,7 +649,6 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
                     </span>
                   </span>
                 ))}
-                {bet.aiLabel && <span style={{ fontSize:11, background:"#eef2ff", color:"#4338ca", borderRadius:6, padding:"2px 6px", fontWeight:600 }}>{bet.aiLabel}</span>}
                 {profitable && <span style={{ marginLeft:"auto", fontSize:11, color:"#065f46", fontWeight:700, background:"#dcfce7", padding:"3px 8px", borderRadius:6 }}>✓ 全体黒字</span>}
               </div>
               <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:8 }}>
@@ -683,33 +680,16 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
             </div>
           );
         })}
-      </div>
-
-      <div style={CARD}>
-        <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:10 }}>📊 サマリー</div>
-        {[
-          ["合計点数",   `${bets.length}点`],
-          ["合計投資額", `¥${fmt(totalStake)}`],
-          ["1点平均",   `¥${fmt(Math.round(totalStake / bets.length))}`],
-          ...(designResult && designResult.budget > totalStake ? [["端数（未使用）",`¥${fmt(designResult.budget-totalStake)}`]] : []),
-        ].map(([l,v]) => (
-          <div key={l} style={{ display:"flex", justifyContent:"space-between", fontSize:14, padding:"6px 0", borderBottom:"1px solid #f1f5f9" }}>
-            <span style={{ color:"#64748b" }}>{l}</span><strong>{v}</strong>
-          </div>
-        ))}
-        {designResult && totalStake > designResult.budget && (
-          <div role="alert" style={{ marginTop:10, padding:"8px 12px", background:"#fef2f2", borderRadius:8, fontSize:12, color:"#dc2626", fontWeight:700 }}>
-            ⚠️ 点数が多いため予算(¥{fmt(designResult.budget)})を ¥{fmt(totalStake-designResult.budget)} 超過しています
-          </div>
-        )}
-        <div style={{ marginTop:10, padding:"8px 12px", background:"#f0f9ff", borderRadius:8, fontSize:11, color:"#0369a1" }}>
-          💡 回収率は全投資額対比（この1点が当たった場合）。払戻は10円単位切り捨て。<br />
-          1点だけ当たっても全体が黒字とは限りません。複数点買いの場合は合計投資額を意識してください。
+        <div style={{ fontSize:11, color:"#94a3b8", lineHeight:1.6 }}>
+          回収率は、その1点が当たった場合の全投資額に対する割合です。払戻は10円単位切り捨て。
         </div>
       </div>
 
-      {/* クリップボードコピー */}
       <CopyBetsButton bets={bets} bt={bt} />
+
+      {/* 賭け金の調整（折りたたみ） */}
+      <AdjustPanel bets={bets} defaultBudget={defaultBudget} defaultTarget={defaultTarget}
+        onApply={onReplaceBets} applyAllStakes={applyAllStakes} />
     </>
   );
 }
@@ -1143,7 +1123,7 @@ export default function KeibaApp() {
   const TABS = [
     { id:"input",   label:"📋 馬入力" },
     { id:"setting", label:"⚙️ 設定" },
-    { id:"bets",    label:`🎯 買い目${bets ? ` (${bets.length}点)` : ""}` },
+    { id:"bets",    label:`🎯 買い目${bets ? ` (${bets.length})` : ""}` },
     { id:"ai",      label:"📊 パターン" },
   ];
 
