@@ -714,6 +714,86 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
 /* ================================================================
    PatternTab
 ================================================================ */
+/* ================================================================
+   TargetFinder — 絡めたい馬を指定して、目標払戻に届く1点買いを提案
+================================================================ */
+const PAYBACK_RATE = { tansho:0.8, umaren:0.775, umatan:0.75, wide:0.775, sanrenpuku:0.75, sanrentan:0.725 };
+function TargetFinder({ active, model, budget, target, adoptPattern }) {
+  const [must, setMust] = useState("");
+  const horse = active.find(h => String(h.num) === must);
+  if (!model) return (
+    <div style={CARD}>
+      <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:6 }}>この馬を絡めて目標を狙う</div>
+      <div style={{ fontSize:12, color:"#94a3b8" }}>全馬の単勝オッズが必要です。馬入力タブで入れてください。</div>
+    </div>
+  );
+  let rows = [];
+  if (horse) {
+    const others = active.filter(h => h.num !== horse.num);
+    const defs = [];
+    if (Number(horse.odds) >= 1 && getMinHorses("tansho") <= active.length) defs.push(["tansho", [[horse]]]);
+    if (active.length >= 3) {
+      defs.push(["umaren", others.map(o => [horse, o])]);
+      defs.push(["wide",   others.map(o => [horse, o])]);
+      defs.push(["umatan", [...others.map(o => [horse, o]), ...others.map(o => [o, horse])]]);
+    }
+    if (active.length >= 4) {
+      const pairs = combinations(others, 2);
+      defs.push(["sanrenpuku", pairs.map(([a,b]) => [horse, a, b])]);
+      defs.push(["sanrentan", [
+        ...permutations(others, 2).map(([a,b]) => [horse, a, b]),
+        ...permutations(others, 2).map(([a,b]) => [a, horse, b]),
+        ...permutations(others, 2).map(([a,b]) => [a, b, horse]),
+      ]]);
+    }
+    for (const [btId, combos] of defs) {
+      for (const combo of combos) {
+        const base = betBase(0, combo, btId, model);
+        const odds = Number(base.resultOdds);
+        if (!(odds > 0)) continue;
+        const stake = roundUp100(target / odds);
+        if (budget > 0 && stake > budget) continue;
+        rows.push({ btId, combo, base, odds, stake, prob: PAYBACK_RATE[btId] / odds });
+      }
+    }
+    rows.sort((a, b) => b.prob - a.prob || a.stake - b.stake);
+    rows = rows.slice(0, 8);
+  }
+  const btName = id => BET_TYPES.find(b => b.id === id).name;
+  return (
+    <div style={CARD}>
+      <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:4 }}>この馬を絡めて目標を狙う</div>
+      <div style={{ fontSize:12, color:"#64748b", marginBottom:10 }}>
+        絡めたい馬を選ぶと、目標払戻 ¥{fmt(target)} に届く1点買いを、的中しやすい順に出します。
+      </div>
+      <select style={INP} value={must} onChange={e => setMust(e.target.value)} aria-label="絡めたい馬">
+        <option value="">馬を選んでください</option>
+        {active.map(h => <option key={h.num} value={h.num}>{h.num}番 {h.name}</option>)}
+      </select>
+      {horse && rows.length === 0 && (
+        <div style={{ fontSize:12, color:"#dc2626", marginTop:10 }}>
+          {budget > 0 ? `予算 ¥${fmt(budget)} で目標に届く買い目がありません。予算を増やすか、目標を下げてください。` : "候補がありません。"}
+        </div>
+      )}
+      {rows.map((r, i) => (
+        <div key={i} style={{ marginTop:10, padding:10, border:"1px solid #e2e8f0", borderRadius:8 }}>
+          <div style={{ fontWeight:700, fontSize:14, marginBottom:4 }}>
+            {btName(r.btId)}　{r.combo.map(h => h.num).join(BET_TYPES.find(b => b.id === r.btId).ordered ? "→" : "-")}
+            <span style={{ fontWeight:400, fontSize:12, color:"#64748b" }}>　{r.combo.map(h => h.name).filter(Boolean).join(" / ")}</span>
+          </div>
+          <div style={{ fontSize:12, color:"#475569", marginBottom:8 }}>
+            オッズ {r.odds}倍{r.base.oddsEst ? " 推定" : ""}　賭け金 ¥{fmt(r.stake)}　的中の目安 {r.prob >= 0.1 ? Math.round(r.prob*100) : (r.prob*100).toFixed(1)}%
+          </div>
+          <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"8px 0", borderRadius:8 }}
+            onClick={() => adoptPattern([{ ...r.base, id:0, stake:r.stake, aiLabel:"目標から提案" }], r.btId)}>
+            この買い目にする
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget, patternTarget, setPatternTarget, stakeMode, setStakeMode }) {
   const [openId, setOpenId] = useState(null);   // 展開中のパターン（1つだけ）
   const budget = Number(patternBudget) || 0;
@@ -865,6 +945,8 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget, pat
         {!target && <StakeModeToggle stakeMode={stakeMode} setStakeMode={setStakeMode} />}
       </div>
 
+      {target > 0 && <TargetFinder active={active} model={model} budget={budget} target={target} adoptPattern={adoptPattern} />}
+
       {useAutoMark && (
         <div style={{ background:"#f1f5f9", border:"1px solid #e2e8f0", borderRadius:10, padding:"10px 14px", marginBottom:12, fontSize:12, color:"#475569" }}>
           印がないため、オッズ順の上位{[honmei,niban,sanban,yoban].filter(Boolean).length}頭でパターンを作っています。
@@ -998,7 +1080,7 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget, pat
             )}
             <div style={{ fontSize:12, color:"#64748b", marginBottom:10 }}>💬 {pat.desc}</div>
             <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"10px 0", borderRadius:8 }}
-              onClick={() => adoptPattern(makeBets(pat))} aria-label={`${pat.name}を採用する`}>
+              onClick={() => adoptPattern(makeBets(pat), pat.betTypeId)} aria-label={`${pat.name}を採用する`}>
               この買い目で決定する
             </button>
             </div>
@@ -1122,7 +1204,8 @@ export default function KeibaApp() {
     setBets(newBets); setDesignResult(meta);
     setSettingsDirty(false); setScreen("bets");
   }, []);
-  const adoptPattern = useCallback(newBets => {
+  const adoptPattern = useCallback((newBets, btId) => {
+    if (btId) setBetType(btId);
     setBets(newBets); setDesignResult(null);
     setSettingsDirty(false); setScreen("bets");
   }, []);
