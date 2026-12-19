@@ -736,7 +736,6 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget, pat
   const yoban  = yoban_list[0];
   // 全相手（◎以外の全印馬）/ ◎○以外の印馬
   const all_partners = [...niban_list,...sanban_list,...yoban_list,...chuui_list];
-  const sub_partners = [...sanban_list,...yoban_list,...chuui_list];
 
 
   const autoMarkMap = useAutoMark
@@ -783,18 +782,6 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget, pat
       name:`◎軸 三連複流し ${combinations(all_partners,2).length}点`,
       combos:combinations(all_partners,2).map(([a,b]) => [honmei,a,b]), tag:"流し",
       desc:`◎を軸に、印をつけた${all_partners.length}頭で組む三連複流しです。`,
-    },
-    honmei && niban && sanban && yoban && {
-      id:"sanrenpuku_box4", betTypeId:"sanrenpuku", betTypeName:"三連複",
-      name:`◎○▲△ 三連複BOX ${combinations([honmei,niban,sanban,yoban],3).length}点`,
-      combos:combinations([honmei,niban,sanban,yoban],3), tag:"広め",
-      desc:"上位4頭のボックスです。カバー重視ですが、1点あたりの投資は薄くなります。",
-    },
-    honmei && niban && sub_partners.length >= 1 && {
-      id:"sanrenpuku_2jiku", betTypeId:"sanrenpuku", betTypeName:"三連複",
-      name:`◎○軸 三連複流し ${sub_partners.length}点`,
-      combos:sub_partners.map(p => [honmei,niban,p]), tag:"2頭軸",
-      desc:"◎○が両方3着以内に入る前提の三連複流しです。2頭を信頼できるときに向きます。",
     },
   ].filter(Boolean);
 
