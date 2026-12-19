@@ -64,6 +64,15 @@ const BET_TYPES = [
   { id:"sanrenpuku", name:"三連複", legs:3, ordered:false },
   { id:"sanrentan",  name:"三連単", legs:3, ordered:true  },
 ];
+const BET_GUIDE = {
+  tansho:     "1頭に自信があるときに。印をつけた馬はすべて買い目になります。",
+  fukusho:    "的中率重視で配当は低め。堅く取りたいときに。",
+  umaren:     "◎と相手1頭なら1点向き。相手が絞れないときは流しにします。",
+  umatan:     "順番まで当てる券種。高配当狙いは1点、裏表で保険をかけるなら2点以上。",
+  wide:       "的中しやすく、2頭に自信があれば1点でも成立します。",
+  sanrenpuku: "的中しにくいので、軸1頭からの流しで点数を増やすのが基本です。",
+  sanrentan:  "最も難しく、点数も増えがちです。1点あたりが薄くなりすぎないよう注意。",
+};
 const DEFAULT_PARTNER_MARKS = ["○","▲","△","×"];   // 相手の印（◎は軸）
 
 // 生成時にオッズが分かるのは単勝のみ（馬ごとの入力オッズ）。他券種は買い目ごとに手入力する。
@@ -433,6 +442,7 @@ function SettingTab({ betType, partnerMarks, isLegs1, previewCount, changeBetTyp
             );
           })}
         </div>
+        <div style={{ marginTop:10, fontSize:12, color:"#475569" }}>{BET_GUIDE[betType]}</div>
         {count < 4 && (
           <div style={{ marginTop:8, fontSize:11, color:"#94a3b8" }}>
             三連系は4頭以上、馬連・馬単・ワイドは3頭以上で買えます。
@@ -586,6 +596,12 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
             <div style={{ fontSize:12, color:"#dc2626" }}>いまの買い目は変更前の内容です。必要なら作り直してください。</div>
           </div>
           <button style={{ ...btn(true,"#dc2626"), whiteSpace:"nowrap", fontSize:12 }} onClick={() => setScreen("setting")}>設定へ</button>
+        </div>
+      )}
+
+      {bets.length >= 8 && totalStake / bets.length <= 200 && (
+        <div style={{ ...CARD, background:"#fffbeb", border:"1px solid #fcd34d", fontSize:12, color:"#92400e" }}>
+          {bets.length}点で、1点あたり平均 ¥{fmt(Math.round(totalStake / bets.length))} です。点数が多いと、的中しても外れ券の分で払戻が削られます。印を絞ることも検討してください。
         </div>
       )}
 
@@ -748,39 +764,39 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget, pat
     // ── 印ベース ──────────────────────────────────────────────
     honmei && {
       id:"tansho", name:"◎ 単勝", betTypeId:"tansho", betTypeName:"単勝",
-      combos:[[honmei]], tag:"シンプル",
+      combos:[[honmei]], tag:"1点向き",
       desc:"本命1頭の単勝。基本の買い方です。",
     },
     honmei && {
       id:"fukusho", name:"◎ 複勝", betTypeId:"fukusho", betTypeName:"複勝",
-      combos:[[honmei]], tag:"堅い",
+      combos:[[honmei]], tag:"的中率重視",
       desc:"本命1頭の複勝。的中率は高く、配当は低めです。",
     },
     honmei && niban && {
       id:"umaren_12", name:"◎○ 馬連 1点", betTypeId:"umaren", betTypeName:"馬連",
-      combos:[[honmei,niban]], tag:"1点",
+      combos:[[honmei,niban]], tag:"1点向き",
       desc:"本命と対抗の馬連1点。点数を絞った高回収狙いです。",
     },
     honmei && niban && {
       id:"wide_12", name:"◎○ ワイド 1点", betTypeId:"wide", betTypeName:"ワイド",
-      combos:[[honmei,niban]], tag:"的中広め",
+      combos:[[honmei,niban]], tag:"1点でも成立",
       desc:"本命と対抗の2頭が3着以内に入れば的中です。",
     },
     honmei && all_partners.length >= 1 && {
       id:"umaren_flow", betTypeId:"umaren", betTypeName:"馬連",
       name:`◎軸 馬連流し ${all_partners.length}点`,
-      combos:all_partners.map(p => [honmei,p]), tag:"流し",
+      combos:all_partners.map(p => [honmei,p]), tag:"相手が絞れないとき",
       desc:`◎から印をつけた${all_partners.length}頭への馬連流しです。`,
     },
     honmei && niban && sanban && {
       id:"sanrenpuku_box3", name:"◎○▲ 三連複 1点", betTypeId:"sanrenpuku", betTypeName:"三連複",
-      combos:[[honmei,niban,sanban]], tag:"絞り",
+      combos:[[honmei,niban,sanban]], tag:"高リスク高回収",
       desc:"3頭に絞った三連複です。的中率は低く、高リスク高回収です。",
     },
     honmei && all_partners.length >= 2 && {
       id:"sanrenpuku_flow", betTypeId:"sanrenpuku", betTypeName:"三連複",
       name:`◎軸 三連複流し ${combinations(all_partners,2).length}点`,
-      combos:combinations(all_partners,2).map(([a,b]) => [honmei,a,b]), tag:"流し",
+      combos:combinations(all_partners,2).map(([a,b]) => [honmei,a,b]), tag:"相手が絞れないとき",
       desc:`◎を軸に、印をつけた${all_partners.length}頭で組む三連複流しです。`,
     },
   ].filter(Boolean);
