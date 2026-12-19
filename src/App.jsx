@@ -739,7 +739,7 @@ const MIX_TYPES = [
 ];
 const TIER_WEIGHT = [0.4, 0.3, 0.3];
 const TIER_NAME   = ["的中重視", "中間", "高配当"];
-const MIX_MAXPTS  = { tansho:1, wide:2, umaren:2, umatan:2, sanrenpuku:3, sanrentan:3 };
+const MIX_MAXPTS  = { tansho:1, wide:2, umaren:1, umatan:2, sanrenpuku:3, sanrentan:3 };
 
 function mixCombos(btId, honmei, partners, k) {
   const p = partners;
@@ -1125,7 +1125,7 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget, pat
         <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12, marginBottom:12 }}>
           <div>
             <label htmlFor="pat-budget" style={{ fontSize:12, fontWeight:700, color:"#475569", display:"block", marginBottom:6 }}>予算</label>
-            <input id="pat-budget" style={INP} type="number" step="500" placeholder="3000"
+            <input id="pat-budget" style={INP} type="number" step="500" placeholder="1000"
               value={patternBudget} onChange={e => setPatternBudget(e.target.value)} />
             <div style={{ display:"flex", gap:4, marginTop:6, flexWrap:"wrap" }}>
               {[1000,3000,5000,10000].map(v => (
@@ -1332,7 +1332,7 @@ export default function KeibaApp() {
   const [designResult,  setDesignResult]  = useState(SAVED?.designResult ?? null);
   const [settingsDirty, setSettingsDirty] = useState(SAVED?.settingsDirty ?? false);
   const [screen,        setScreen]        = useState(SAVED?.screen ?? "input");
-  const [patternBudget, setPatternBudget] = useState(SAVED?.patternBudget ?? "3000");
+  const [patternBudget, setPatternBudget] = useState(SAVED?.patternBudget ?? "1000");
   const [patternTarget, setPatternTarget] = useState(SAVED?.patternTarget ?? "");
   const [stakeMode,     setStakeMode]     = useState(SAVED?.stakeMode ?? "uniform");      // 共有: 設定/パターン両タブで使用
 
