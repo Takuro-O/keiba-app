@@ -727,8 +727,9 @@ function TargetFinder({ active, model, budget, target, adoptPattern }) {
       <div style={{ fontSize:12, color:"#94a3b8" }}>全馬の単勝オッズが必要です。馬入力タブで入れてください。</div>
     </div>
   );
-  let rows = [];
+  let rows = [], multis = [];
   if (horse) {
+    const all = [];
     const others = active.filter(h => h.num !== horse.num);
     const defs = [];
     if (Number(horse.odds) >= 1 && getMinHorses("tansho") <= active.length) defs.push(["tansho", [[horse]]]);
@@ -752,10 +753,22 @@ function TargetFinder({ active, model, budget, target, adoptPattern }) {
         const odds = Number(base.resultOdds);
         if (!(odds > 0)) continue;
         const stake = roundUp100(target / odds);
-        if (budget > 0 && stake > budget) continue;
-        rows.push({ btId, combo, base, odds, stake, prob: PAYBACK_RATE[btId] / odds });
+        all.push({ btId, combo, base, odds, stake, prob: PAYBACK_RATE[btId] / odds });
       }
     }
+    rows = all.filter(r => !(budget > 0 && r.stake > budget));
+    // 複数買い: 券種ごとに、的中しやすい組み合わせから予算内で足していく
+    for (const btId of ["wide","umaren","umatan","sanrenpuku","sanrentan"]) {
+      const list = all.filter(r => r.btId === btId).sort((a, b) => b.prob - a.prob);
+      const pick = []; let sum = 0;
+      for (const r of list) {
+        if (pick.length >= 10 || (budget > 0 && sum + r.stake > budget)) break;
+        pick.push(r); sum += r.stake;
+      }
+      if (pick.length >= 2) multis.push({ btId, pick, total:sum, prob:Math.min(0.99, pick.reduce((a, r) => a + r.prob, 0)) });
+    }
+    multis.sort((a, b) => b.prob - a.prob);
+    multis = multis.slice(0, 3);
     rows.sort((a, b) => b.prob - a.prob || a.stake - b.stake);
     rows = rows.slice(0, 8);
   }
@@ -774,6 +787,31 @@ function TargetFinder({ active, model, budget, target, adoptPattern }) {
         <div style={{ fontSize:12, color:"#dc2626", marginTop:10 }}>
           {budget > 0 ? `予算 ¥${fmt(budget)} で目標に届く買い目がありません。予算を増やすか、目標を下げてください。` : "候補がありません。"}
         </div>
+      )}
+      {multis.length > 0 && (
+        <div style={{ marginTop:14, fontSize:12, fontWeight:700, color:"#475569" }}>
+          複数買い　どの組み合わせで当たっても払戻が目標に届きます
+        </div>
+      )}
+      {multis.map((m, i) => (
+        <div key={"m"+i} style={{ marginTop:10, padding:10, border:"1px solid #bfdbfe", background:"#f8fbff", borderRadius:8 }}>
+          <div style={{ fontWeight:700, fontSize:14, marginBottom:4 }}>
+            {btName(m.btId)} {m.pick.length}点　{horse.num}番を絡める
+          </div>
+          <div style={{ fontSize:12, color:"#475569", lineHeight:1.7, marginBottom:6 }}>
+            {m.pick.map(r => `${r.combo.map(h => h.num).join(BET_TYPES.find(b => b.id === m.btId).ordered ? "→" : "-")} ¥${fmt(r.stake)}`).join("、")}
+          </div>
+          <div style={{ fontSize:12, color:"#475569", marginBottom:8 }}>
+            合計 ¥{fmt(m.total)}　的中の目安 {m.prob >= 0.1 ? Math.round(m.prob*100) : (m.prob*100).toFixed(1)}%
+          </div>
+          <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"8px 0", borderRadius:8 }}
+            onClick={() => adoptPattern(m.pick.map((r, j) => ({ ...r.base, id:j, stake:r.stake, aiLabel:"目標から提案" })), m.btId)}>
+            この買い方にする
+          </button>
+        </div>
+      ))}
+      {rows.length > 0 && (
+        <div style={{ marginTop:14, fontSize:12, fontWeight:700, color:"#475569" }}>1点買い</div>
       )}
       {rows.map((r, i) => (
         <div key={i} style={{ marginTop:10, padding:10, border:"1px solid #e2e8f0", borderRadius:8 }}>
