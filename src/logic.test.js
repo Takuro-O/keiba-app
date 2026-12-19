@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { parseShutuba } from "./parse.js";
+import { makeOddsModel } from "./oddsModel.js";
 import { tierLabel, combinations, permutations, calcPayout, getMinHorses, mixCombos, planMix, MIX_MAXPTS } from "./logic.js";
 
 const r = parseShutuba(readFileSync(new URL("./__fixtures__/shutuba.txt", import.meta.url), "utf-8"));
@@ -79,5 +80,27 @@ describe("tierLabel 松竹梅", () => {
     expect(tierLabel(1000, 1000)).toBe("梅");
     expect(tierLabel(999, 1000)).toBe("元割れ");
     expect(tierLabel(null, 1000)).toBeNull();
+  });
+});
+
+describe("元割れの買い目を外す", () => {
+  const model = makeOddsModel(active);
+  const oddsOf = (combo, btId) => (btId === "tansho" ? Number(combo[0].odds) : model(combo, btId)?.mid ?? null);
+  const types = ["wide", "umaren", "sanrentan"];
+  const p = planMix(types, { ...MIX_MAXPTS }, 1000, honmei, partners, active, oddsOf);
+
+  it("残った買い目は、当たれば投資額以上になる", () => {
+    expect(p).not.toBeNull();
+    for (const pl of p.plans) pl.combos.forEach((c, j) => {
+      expect(tierLabel(calcPayout(oddsOf(c, pl.btId), pl.stakes[j]), p.total)).not.toBe("元割れ");
+    });
+  });
+  it("合計は予算以内で、賭け金は100円単位", () => {
+    expect(p.total).toBeLessThanOrEqual(1000);
+    for (const pl of p.plans) for (const s of pl.stakes) { expect(s).toBeGreaterThanOrEqual(100); expect(s % 100).toBe(0); }
+  });
+  it("オッズが使えないときは、外さない", () => {
+    const q = planMix(types, { ...MIX_MAXPTS }, 1000, honmei, partners, active, null);
+    expect(q.plans.reduce((a, x) => a + x.combos.length, 0)).toBe(6);
   });
 });

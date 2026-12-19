@@ -391,7 +391,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
   const maxPts = id => id === "tansho" ? 1 : id === "sanrenpuku" ? Math.min(10, Math.max(1, partners.length * (partners.length - 1) / 2))
     : id === "sanrentan" ? Math.min(12, Math.max(1, partners.length * (partners.length - 1))) : Math.max(1, partners.length);
   const step = (id, d) => setPts(p => ({ ...p, [id]: Math.min(maxPts(id), Math.max(1, (p[id] || 1) + d)) }));
-  const result = planMix(types, pts, budget, honmei, partners, active, model);
+  const result = planMix(types, pts, budget, honmei, partners, active, (combo, btId) => Number(betBase(0, combo, btId, model).resultOdds) || null);
   const typeName = id => BET_TYPES.find(b => b.id === id).name;
   const sep = id => BET_TYPES.find(b => b.id === id).ordered ? "→" : "-";
   return (
@@ -416,7 +416,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
           <button style={{ ...btn(false), padding:"4px 12px" }} onClick={() => step(t.id, 1)} aria-label={`${typeName(t.id)}の点数を増やす`}>＋</button>
         </div>
       ))}
-      {!result && <div style={{ fontSize:12, color:"#94a3b8" }}>券種を選んでください。◎と相手の印が必要です。</div>}
+      {!result && <div style={{ fontSize:12, color:"#94a3b8" }}>{types.length ? "当たって元が取れる買い目がありません。予算を増やすか、券種や点数を変えてください。" : "券種を選んでください。"}</div>}
       {result && (
         <>
           {result.plans.map(pl => (
@@ -445,7 +445,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
           <div style={{ fontSize:12, color:"#475569", margin:"8px 0", fontWeight:700 }}>
             合計 {result.plans.reduce((a, pl) => a + pl.combos.length, 0)}点　¥{fmt(result.total)}
           </div>
-          <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>点数が予算に対して多いと、1点100円を下回らない範囲に減ります。払戻は、その1点が当たったときの金額です。「目安」のオッズは単勝からの計算値で、実際とはかなりずれます。特に三連単は大きくずれるので、購入前に実際のオッズで確認してください。</div>
+          <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>当たっても元が取れない買い目は、自動で外しています。点数が予算に対して多いと、1点100円を下回らない範囲に減ります。払戻は、その1点が当たったときの金額です。「目安」のオッズは単勝からの計算値で、実際とはかなりずれます。特に三連単は大きくずれるので、購入前に実際のオッズで確認してください。</div>
           <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>{TIER_NOTE}</div>
           <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"10px 0", borderRadius:8 }}
             onClick={() => {
