@@ -84,9 +84,9 @@ function estimateComboOdds(combo, btId) {
 // 買い目1点の基本情報（単勝=単勝オッズ／複勝=複勝の下限／他=単勝オッズからの推定[幅つき]）
 function betBase(id, combo, btId, model) {
   const actual = estimateComboOdds(combo, btId);
-  if (actual) return { id, combo, resultOdds:String(actual), oddsEst:null };
+  if (actual) return { id, combo, btId, resultOdds:String(actual), oddsEst:null };
   const est = model ? model(combo, btId) : null;
-  return { id, combo, resultOdds: est ? String(est.mid) : "", oddsEst: est };
+  return { id, combo, btId, resultOdds: est ? String(est.mid) : "", oddsEst: est };
 }
 const comboOdds = (combo, btId, model) => Number(betBase(0, combo, btId, model).resultOdds) || null;
 
@@ -262,10 +262,10 @@ function StakeModeToggle({ stakeMode, setStakeMode }) {
 function CopyBetsButton({ bets, bt }) {
   const [copied, setCopied] = useState(false);
   function handleCopy() {
-    const sep   = bt.ordered ? "→" : "－";
     const lines = bets.map((b, i) => {
-      const nums = b.combo.map(h => `${h.num}番${h.name ? " " + h.name : ""}`).join(sep);
-      return `${i + 1}. 【${bt.name}】 ${nums}  ¥${Number(b.stake).toLocaleString()}`;
+      const t = BET_TYPES.find(x => x.id === (b.btId || bt.id)) || bt;
+      const nums = b.combo.map(h => `${h.num}番${h.name ? " " + h.name : ""}`).join(t.ordered ? "→" : "－");
+      return `${i + 1}. 【${t.name}】 ${nums}  ¥${Number(b.stake).toLocaleString()}`;
     });
     const total = bets.reduce((s, b) => s + Number(b.stake), 0);
     const text  = lines.join("\n") + `\n\n合計: ${bets.length}点  ¥${total.toLocaleString()}`;
@@ -586,6 +586,9 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
   }
   const modeLabel = designResult ? ({ inverse:"オッズ逆比例", target:"目標払戻で逆算" })[designResult.stakeMode] || "均等" : null;
   const hasEst    = bets.some(b => b.oddsEst && Number(b.resultOdds) === b.oddsEst.mid);
+  const typeOf    = b => BET_TYPES.find(x => x.id === (b.btId || bt.id)) || bt;
+  const typeIds   = [...new Set(bets.map(b => typeOf(b).id))];
+  const mixed     = typeIds.length > 1;
 
   return (
     <>
@@ -601,10 +604,10 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
 
       {(() => {
         const warns = [];
-        if (bt.id === "sanrentan" && bets.length >= 20)
+        if (!mixed && bt.id === "sanrentan" && bets.length >= 20)
           warns.push("三連単は控除率が27.5%と高く、点数が多いと期待値が下がります。馬連や三連複も検討してください。");
         const horsesIn = new Map(bets.flatMap(b => b.combo).map(h => [h.num, h]));
-        if (bt.id === "sanrentan" && horsesIn.size >= 4 && [...horsesIn.values()].every(h => Number(h.odds) >= 1 && Number(h.odds) <= 10))
+        if (!mixed && bt.id === "sanrentan" && horsesIn.size >= 4 && [...horsesIn.values()].every(h => Number(h.odds) >= 1 && Number(h.odds) <= 10))
           warns.push("人気馬だけの三連単です。点数の割にオッズが低くなりやすい買い方です。");
         return warns.map((w, i) => (
           <div key={i} style={{ ...CARD, background:"#fffbeb", border:"1px solid #fcd34d", fontSize:12, color:"#92400e" }}>{w}</div>
@@ -622,8 +625,8 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
         <div style={{ display:"flex", justifyContent:"space-around", textAlign:"center" }}>
           <div>
             <div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>馬券種</div>
-            <div style={{ fontWeight:800, fontSize:18 }}>{bt.name}</div>
-            <div style={{ fontSize:11, opacity:0.7 }}>{bt.legs > 1 ? "1頭軸流し" : "印の馬すべて"}</div>
+            <div style={{ fontWeight:800, fontSize:18 }}>{mixed ? `${typeIds.length}券種` : bt.name}</div>
+            <div style={{ fontSize:11, opacity:0.7 }}>{mixed ? typeIds.map(id => BET_TYPES.find(x => x.id === id).name).join("・") : (bt.legs > 1 ? "1頭軸流し" : "印の馬すべて")}</div>
           </div>
           <div><div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>点数</div><div style={{ fontWeight:800, fontSize:22 }}>{bets.length}点</div></div>
           <div><div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>合計投資</div><div style={{ fontWeight:800, fontSize:22 }}>¥{fmt(totalStake)}</div></div>
@@ -663,9 +666,10 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
             <div key={bet.id} style={{ border:"1px solid #e2e8f0", borderRadius:10, padding:12, marginBottom:10, background:"#fff" }}>
               <div style={{ display:"flex", gap:6, marginBottom:10, flexWrap:"wrap", alignItems:"center" }}>
                 <span style={{ fontSize:11, color:"#94a3b8", minWidth:22 }}>#{idx+1}</span>
+                {mixed && <span style={{ fontSize:11, fontWeight:700, color:"#1e40af", background:"#dbeafe", borderRadius:6, padding:"2px 6px" }}>{typeOf(bet).name}</span>}
                 {bet.combo.map((h, j) => (
                   <span key={j} style={{ display:"flex", alignItems:"center", gap:4 }}>
-                    {j > 0 && <span style={{ color:"#94a3b8", fontWeight:700 }}>{bt.ordered ? "→" : "—"}</span>}
+                    {j > 0 && <span style={{ color:"#94a3b8", fontWeight:700 }}>{typeOf(bet).ordered ? "→" : "—"}</span>}
                     <span style={{
                       padding:"4px 9px", borderRadius:6, fontSize:13, fontWeight:700, display:"flex", gap:4, alignItems:"center",
                       background:h.mark ? MARK_BG[h.mark] : "#f1f5f9",
@@ -726,6 +730,103 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
 /* ================================================================
    PatternTab
 ================================================================ */
+/* ================================================================
+   MixPlanner — 複数の券種を、役割ごとの比率で予算配分する
+================================================================ */
+const MIX_TYPES = [
+  { id:"tansho", tier:0 }, { id:"wide", tier:0 }, { id:"umaren", tier:1 }, { id:"umatan", tier:1 },
+  { id:"sanrenpuku", tier:2 }, { id:"sanrentan", tier:2 },
+];
+const TIER_WEIGHT = [0.4, 0.3, 0.3];
+const TIER_NAME   = ["的中重視", "中間", "高配当"];
+const MIX_MAXPTS  = { tansho:1, wide:2, umaren:2, umatan:2, sanrenpuku:3, sanrentan:3 };
+
+function mixCombos(btId, honmei, partners, k) {
+  const p = partners;
+  if (btId === "tansho") return [[honmei]].slice(0, k);
+  if (btId === "wide" || btId === "umaren" || btId === "umatan") return p.slice(0, k).map(x => [honmei, x]);
+  const top = p.slice(0, 3);
+  if (btId === "sanrenpuku") return combinations(top, 2).slice(0, k).map(([a, b]) => [honmei, a, b]);
+  if (btId === "sanrentan")  return permutations(top, 2).slice(0, k).map(([a, b]) => [honmei, a, b]);
+  return [];
+}
+
+function planMix(types, budget, honmei, partners, active, model) {
+  const usable = MIX_TYPES.filter(t => types.includes(t.id) && active.length >= getMinHorses(t.id)
+    && (t.id === "tansho" || (t.id === "umaren" || t.id === "wide" || t.id === "umatan" ? partners.length >= 1 : partners.length >= 2)));
+  if (!honmei || usable.length === 0) return null;
+  const tierCount = [0, 0, 0]; usable.forEach(t => tierCount[t.tier]++);
+  const w = usable.map(t => TIER_WEIGHT[t.tier] / tierCount[t.tier]);
+  const wsum = w.reduce((a, b) => a + b, 0);
+  const plans = [];
+  usable.forEach((t, i) => {
+    const typeBudget = budget * w[i] / wsum;
+    const maxK = Math.min(MIX_MAXPTS[t.id], Math.floor(typeBudget / 100));
+    if (maxK < 1) return;
+    const combos = mixCombos(t.id, honmei, partners, maxK);
+    if (!combos.length) return;
+    const each = Math.max(100, Math.floor(typeBudget / combos.length / 100) * 100);
+    plans.push({ btId:t.id, tier:t.tier, typeBudget, combos, stakes:combos.map(() => each) });
+  });
+  if (!plans.length) return null;
+  // 端数（100円単位の余り）を、的中重視の券種から順に1点ずつ足す
+  let left = budget - plans.reduce((a, pl) => a + pl.stakes.reduce((x, y) => x + y, 0), 0);
+  for (let guard = 0; left >= 100 && guard < 200; guard++) {
+    for (const pl of plans) for (let j = 0; j < pl.stakes.length && left >= 100; j++) { pl.stakes[j] += 100; left -= 100; }
+  }
+  const total = plans.reduce((a, pl) => a + pl.stakes.reduce((x, y) => x + y, 0), 0);
+  return { plans, total };
+}
+
+function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
+  const [types, setTypes] = useState(["wide", "umaren", "sanrentan"]);
+  const toggle = id => setTypes(t => t.includes(id) ? t.filter(x => x !== id) : [...t, id]);
+  const result = planMix(types, budget, honmei, partners, active, model);
+  const typeName = id => BET_TYPES.find(b => b.id === id).name;
+  const sep = id => BET_TYPES.find(b => b.id === id).ordered ? "→" : "-";
+  return (
+    <div style={CARD}>
+      <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:4 }}>券種を組み合わせる</div>
+      <div style={{ fontSize:12, color:"#64748b", marginBottom:10 }}>
+        予算 ¥{fmt(budget)} を、的中重視 4割、中間 3割、高配当 3割で分けます。同じ役割の券種は等分です。
+      </div>
+      <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginBottom:10 }} role="group" aria-label="組み合わせる券種">
+        {MIX_TYPES.map(t => (
+          <button key={t.id} style={{ ...btn(types.includes(t.id)), padding:"6px 10px", fontSize:12 }}
+            onClick={() => toggle(t.id)} aria-pressed={types.includes(t.id)}>
+            {typeName(t.id)}<span style={{ fontSize:10, opacity:0.75 }}> {TIER_NAME[t.tier]}</span>
+          </button>
+        ))}
+      </div>
+      {!result && <div style={{ fontSize:12, color:"#94a3b8" }}>券種を選んでください。◎と相手の印が必要です。</div>}
+      {result && (
+        <>
+          {result.plans.map(pl => (
+            <div key={pl.btId} style={{ display:"flex", gap:8, fontSize:12, color:"#475569", padding:"6px 0", borderTop:"1px solid #f1f5f9" }}>
+              <span style={{ fontWeight:800, minWidth:44 }}>{typeName(pl.btId)}</span>
+              <span style={{ flex:1, lineHeight:1.6 }}>
+                {pl.combos.map((c, j) => `${c.map(h => h.num).join(sep(pl.btId))} ¥${fmt(pl.stakes[j])}`).join("、")}
+              </span>
+              <span style={{ fontWeight:700 }}>¥{fmt(pl.stakes.reduce((a, b) => a + b, 0))}</span>
+            </div>
+          ))}
+          <div style={{ fontSize:12, color:"#475569", margin:"8px 0", fontWeight:700 }}>
+            合計 {result.plans.reduce((a, pl) => a + pl.combos.length, 0)}点　¥{fmt(result.total)}
+          </div>
+          <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"10px 0", borderRadius:8 }}
+            onClick={() => {
+              const bets = []; let id = 0;
+              for (const pl of result.plans) pl.combos.forEach((combo, j) => bets.push({ ...betBase(id++, combo, pl.btId, model), stake:pl.stakes[j], aiLabel:"券種ミックス" }));
+              adoptPattern(bets, result.plans[0].btId);
+            }}>
+            この組み合わせにする
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 /* ================================================================
    TargetFinder — 絡めたい馬を指定して、目標払戻に届く1点買いを提案
 ================================================================ */
@@ -1057,6 +1158,8 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget, pat
         {/* 賭け金配分方法（目標払戻未設定時のみ有効） */}
         {!target && <StakeModeToggle stakeMode={stakeMode} setStakeMode={setStakeMode} />}
       </div>
+
+      <MixPlanner active={active} model={model} honmei={honmei} partners={all_partners} budget={budget > 0 ? budget : 1000} adoptPattern={adoptPattern} />
 
       {(target > 0 || budget > 0) && <TargetFinder active={active} model={model} budget={budget} target={target} adoptPattern={adoptPattern} />}
 
