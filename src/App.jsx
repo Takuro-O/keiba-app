@@ -599,6 +599,18 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
         </div>
       )}
 
+      {(() => {
+        const warns = [];
+        if (bt.id === "sanrentan" && bets.length >= 20)
+          warns.push("三連単は控除率が27.5%と高く、点数が多いと期待値が下がります。馬連や三連複も検討してください。");
+        const horsesIn = new Map(bets.flatMap(b => b.combo).map(h => [h.num, h]));
+        if (bt.id === "sanrentan" && horsesIn.size >= 4 && [...horsesIn.values()].every(h => Number(h.odds) >= 1 && Number(h.odds) <= 10))
+          warns.push("人気馬だけの三連単です。点数の割にオッズが低くなりやすい買い方です。");
+        return warns.map((w, i) => (
+          <div key={i} style={{ ...CARD, background:"#fffbeb", border:"1px solid #fcd34d", fontSize:12, color:"#92400e" }}>{w}</div>
+        ));
+      })()}
+
       {bets.length >= 8 && totalStake / bets.length <= 200 && (
         <div style={{ ...CARD, background:"#fffbeb", border:"1px solid #fcd34d", fontSize:12, color:"#92400e" }}>
           {bets.length}点で、1点あたり平均 ¥{fmt(Math.round(totalStake / bets.length))} です。点数が多いと、的中しても外れ券の分で払戻が削られます。印を絞ることも検討してください。
