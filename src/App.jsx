@@ -64,23 +64,7 @@ const BET_TYPES = [
   { id:"sanrenpuku", name:"三連複", legs:3, ordered:false },
   { id:"sanrentan",  name:"三連単", legs:3, ordered:true  },
 ];
-const FORMS = [
-  { id:"box",       name:"ボックス",         desc:"選んだ印の馬を全通り組み合わせ" },
-  { id:"nagashi1",  name:"1頭軸流し",        desc:"◎を軸に ○▲△× へ流す" },
-  { id:"nagashi2",  name:"2頭軸流し",        desc:"◎○を軸に ▲△× へ流す ▶ 三連系のみ" },
-  { id:"formation", name:"フォーメーション", desc:"着順（グループ）別に候補印を指定 ▶ 三連系のみ" },
-];
-const DEFAULT_PARTNER_MARKS = {
-  box:       new Set(["◎","○","▲","△","×"]),
-  nagashi1:  new Set(["○","▲","△","×"]),
-  nagashi2:  new Set(["▲","△","×"]),
-  formation: new Set([]),
-};
-const DEFAULT_FORMATION_POS = [
-  new Set(["◎"]),
-  new Set(["◎","○","▲"]),
-  new Set(["◎","○","▲","△"]),
-];
+const DEFAULT_PARTNER_MARKS = ["○","▲","△","×"];   // 相手の印（◎は軸）
 
 // 生成時にオッズが分かるのは単勝のみ（馬ごとの入力オッズ）。他券種は買い目ごとに手入力する。
 function estimateComboOdds(combo, btId) {
@@ -100,7 +84,7 @@ const comboOdds = (combo, btId, model) => Number(betBase(0, combo, btId, model).
 const TAG_COLOR = {
   シンプル:"#0ea5e9", 堅い:"#10b981", "1点":"#8b5cf6",
   的中広め:"#f59e0b", 流し:"#6366f1", 絞り:"#dc2626",
-  広め:"#64748b", "2頭軸":"#0891b2", 全馬:"#0f766e",
+  広め:"#64748b", "2頭軸":"#0891b2",
 };
 const makeHorses = () =>
   Array.from({ length:18 }, (_, i) => ({ num:i+1, name:"", odds:"", mark:"" }));
@@ -134,96 +118,26 @@ const tabStyle = on => ({
 /* ================================================================
    DOMAIN LOGIC
 ================================================================ */
-function generateCombos(betTypeId, form, active, partnerMarks, opts = {}) {
-  const { umatanBidirectional = false, formationPos = DEFAULT_FORMATION_POS } = opts;
+function generateCombos(betTypeId, active, partnerMarks) {
   const bt = BET_TYPES.find(b => b.id === betTypeId);
 
-  // ── BOX ──────────────────────────────────────────────────────
-  if (form === "box") {
-    const sel = active.filter(h => partnerMarks.has(h.mark));
-    if (sel.length < bt.legs)
-      throw new Error(`${bt.name}には${bt.legs}頭以上が必要です（現在${sel.length}頭）`);
-    return bt.ordered ? permutations(sel, bt.legs) : combinations(sel, bt.legs);
+  // 単勝・複勝: 印をつけた馬すべて
+  if (bt.legs === 1) {
+    const sel = active.filter(h => h.mark);
+    if (!sel.length) throw new Error("印をつけた馬がいません");
+    return sel.map(h => [h]);
   }
 
-  // ── 1頭軸流し ────────────────────────────────────────────────
-  if (form === "nagashi1") {
-    const axis     = active.find(h => h.mark === "◎");
-    const partners = active.filter(h => ["○","▲","△","×"].includes(h.mark) && partnerMarks.has(h.mark));
-    if (!axis) throw new Error("◎の馬を入力してください");
-    if (bt.legs === 1) return [[axis]];
-    if (!partners.length) throw new Error("相手の馬（○▲△×）を設定してください");
-    if (bt.legs === 2) {
-      // 馬単: 両方向ONのときのみ「相手→◎」も生成
-      return (bt.ordered && umatanBidirectional)
-        ? partners.flatMap(p => [[axis, p], [p, axis]])
-        : partners.map(p => [axis, p]);
-    }
-    if (bt.legs === 3) {
-      if (partners.length < 2) throw new Error("三連には相手が2頭以上必要です");
-      return bt.ordered
-        ? permutations(partners, 2).map(([p1, p2]) => [axis, p1, p2])
-        : combinations(partners, 2).map(([p1, p2]) => [axis, p1, p2]);
-    }
-  }
-
-  // ── 2頭軸流し ────────────────────────────────────────────────
-  if (form === "nagashi2") {
-    const ax1      = active.find(h => h.mark === "◎");
-    const ax2      = active.find(h => h.mark === "○");
-    const partners = active.filter(h => ["▲","△","×"].includes(h.mark) && partnerMarks.has(h.mark));
-    if (!ax1) throw new Error("◎の馬を入力してください");
-    if (!ax2) throw new Error("○の馬を入力してください");
-    if (bt.legs === 1) return [[ax1], [ax2]];
-    if (bt.legs === 2) {
-      return (bt.ordered && umatanBidirectional)
-        ? [[ax1, ax2], [ax2, ax1]]
-        : [[ax1, ax2]];
-    }
-    if (bt.legs === 3) {
-      if (!partners.length) throw new Error("相手（▲△×）を設定してください");
-      return bt.ordered
-        ? [[ax1, ax2], [ax2, ax1]].flatMap(([a1, a2]) => partners.map(p => [a1, a2, p]))
-        : partners.map(p => [ax1, ax2, p]);
-    }
-  }
-
-  // ── フォーメーション（三連系のみ）────────────────────────────
-  if (form === "formation") {
-    if (bt.legs !== 3) throw new Error("フォーメーションは三連複・三連単のみ使用できます");
-    const pos = formationPos.map(markSet => active.filter(h => markSet.has(h.mark)));
-    if (!pos[0].length) throw new Error("グループAに馬がいません（印を設定してください）");
-    if (!pos[1].length) throw new Error("グループBに馬がいません（印を設定してください）");
-    if (!pos[2].length) throw new Error("グループCに馬がいません（印を設定してください）");
-    if (bt.ordered) {
-      const result = [];
-      pos[0].forEach(h1 => pos[1].forEach(h2 => {
-        if (h2.num === h1.num) return;
-        pos[2].forEach(h3 => {
-          if (h3.num === h1.num || h3.num === h2.num) return;
-          result.push([h1, h2, h3]);
-        });
-      }));
-      if (!result.length) throw new Error("有効な組み合わせがありません。各グループに異なる馬を設定してください");
-      return result;
-    } else {
-      const result = [], seen = new Set();
-      pos[0].forEach(h1 => pos[1].forEach(h2 => {
-        if (h2.num === h1.num) return;
-        pos[2].forEach(h3 => {
-          if (h3.num === h1.num || h3.num === h2.num) return;
-          const key = [h1.num, h2.num, h3.num].sort().join("-");
-          if (seen.has(key)) return;
-          seen.add(key);
-          result.push([h1, h2, h3].sort((a, b) => a.num - b.num));
-        });
-      }));
-      if (!result.length) throw new Error("有効な組み合わせがありません。各グループに異なる馬を設定してください");
-      return result;
-    }
-  }
-
-  return [];
+  // 1頭軸流し: ◎を軸に ○▲△× へ流す
+  const axis     = active.find(h => h.mark === "◎");
+  const partners = active.filter(h => ["○","▲","△","×"].includes(h.mark) && partnerMarks.has(h.mark));
+  if (!axis) throw new Error("◎の馬を入力してください");
+  if (!partners.length) throw new Error("相手の馬（○▲△×）を設定してください");
+  if (bt.legs === 2) return partners.map(p => [axis, p]);          // 馬単は◎1着固定
+  if (partners.length < 2) throw new Error("三連には相手が2頭以上必要です");
+  return bt.ordered
+    ? permutations(partners, 2).map(([p1, p2]) => [axis, p1, p2])
+    : combinations(partners, 2).map(([p1, p2]) => [axis, p1, p2]);
 }
 
 /** オッズ逆比例配分: 各点に最低100円を確保し、残りを 1/オッズ の比で配分（合計は予算以内・0円の点なし） */
@@ -469,21 +383,10 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHors
 /* ================================================================
    SettingTab
 ================================================================ */
-function SettingTab({ betType, form, partnerMarks, defStake, setDefStake,
-                      isLegs1, availablePartnerMarks, previewCount,
-                      changeBetType, changeForm, togglePartner, active, onBetsReady,
-                      designMode, setDesignMode, designBudget, setDesignBudget,
-                      stakeMode, setStakeMode,
-                      umatanBidirectional, setUmatanBidirectional,
-                      formationPos, toggleFormationMark, count }) {
+function SettingTab({ betType, partnerMarks, isLegs1, previewCount, changeBetType, togglePartner, active, onBetsReady, count }) {
   const [error,   setError]   = useState(null);
   const [confirm, setConfirm] = useState(null);
-  const bt = BET_TYPES.find(b => b.id === betType);
-  const showBidirectional = bt?.ordered && bt?.legs === 2 && (form==="nagashi1" || form==="nagashi2");
   const fukushoRule = betType === "fukusho" ? getFukushoRule(count) : null;
-  const posLabels = bt?.ordered
-    ? ["1着候補（グループA）","2着候補（グループB）","3着候補（グループC）"]
-    : ["絞り込み（グループA）","ヒモ（グループB）","ヒモ（グループC）"];
 
   function showConfirm(msg) { return new Promise(resolve => setConfirm({ message:msg, resolve })); }
   function closeConfirm(v)  { if (confirm) { confirm.resolve(v); setConfirm(null); } }
@@ -491,24 +394,11 @@ function SettingTab({ betType, form, partnerMarks, defStake, setDefStake,
   async function generate() {
     setError(null);
     try {
-      const combos = generateCombos(betType, form, active, partnerMarks, { umatanBidirectional, formationPos });
+      const combos = generateCombos(betType, active, partnerMarks);
       if (!combos.length) { setError("買い目が生成できませんでした"); return; }
       if (combos.length > 120) { const ok = await showConfirm(`${combos.length}通り生成されます。続けますか？`); if (!ok) return; }
       const model = makeOddsModel(active);
-      onBetsReady(combos.map((combo, i) => ({ ...betBase(i, combo, betType, model), stake:defStake })), null);
-    } catch(e) { setError(e.message); }
-  }
-
-  async function generateDesign() {
-    const budget = Number(designBudget);
-    if (!budget || budget <= 0) { setError("予算を入力してください"); return; }
-    setError(null);
-    try {
-      const combos = generateCombos(betType, form, active, partnerMarks, { umatanBidirectional, formationPos });
-      if (!combos.length) { setError("買い目が生成できませんでした"); return; }
-      if (combos.length > 120) { const ok = await showConfirm(`${combos.length}通り生成されます。続けますか？`); if (!ok) return; }
-      const result = budgetDesign(combos, budget, betType, stakeMode, makeOddsModel(active));
-      onBetsReady(result.bets, { budget, ...result });
+      onBetsReady(combos.map((combo, i) => ({ ...betBase(i, combo, betType, model), stake:100 })), null);
     } catch(e) { setError(e.message); }
   }
 
@@ -545,7 +435,6 @@ function SettingTab({ betType, form, partnerMarks, defStake, setDefStake,
             ⚠️ 三連複・三連単は4頭以上、馬連・馬単・ワイドは3頭以上が必要です（JRA規定）
           </div>
         )}
-        {/* 複勝の出走頭数によるJRA規定 */}
         {fukushoRule && fukushoRule.note && (
           <div role="alert" style={{ marginTop:10, padding:"8px 12px", borderRadius:8, fontSize:12, fontWeight:600,
             background: fukushoRule.level==="error" ? "#fef2f2" : "#fefce8",
@@ -561,7 +450,6 @@ function SettingTab({ betType, form, partnerMarks, defStake, setDefStake,
         )}
       </div>
 
-      {/* ワイドの注意 */}
       {betType === "wide" && (
         <div style={{ ...CARD, background:"#fffbeb", border:"1px solid #fde68a" }}>
           <div style={{ fontSize:12, color:"#92400e" }}>
@@ -570,71 +458,19 @@ function SettingTab({ betType, form, partnerMarks, defStake, setDefStake,
         </div>
       )}
 
-      {/* ② フォーム */}
-      <div style={{ ...CARD, opacity:isLegs1 ? 0.5 : 1, pointerEvents:isLegs1 ? "none" : "auto" }}>
-        <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:4 }}>② フォーム</div>
-        {isLegs1 && <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>単勝・複勝はフォーム選択不要です</div>}
-        <div style={{ display:"flex", flexDirection:"column", gap:8 }} role="radiogroup" aria-label="フォーム">
-          {FORMS.map(f => {
-            const needsLegs3 = f.id === "formation" || f.id === "nagashi2";
-            const disabled   = (needsLegs3 && bt?.legs !== 3);
-            return (
-              <label key={f.id} style={{
-                display:"flex", alignItems:"center", gap:12, padding:"10px 14px", borderRadius:10,
-                cursor:disabled ? "not-allowed" : "pointer", opacity:disabled ? 0.4 : 1,
-                border:`2px solid ${form===f.id ? "#2563eb" : "#e2e8f0"}`,
-                background:form===f.id ? "#eff6ff" : "#f8fafc",
-              }}>
-                <input type="radio" name="form" checked={form===f.id}
-                  onChange={() => !disabled && changeForm(f.id)}
-                  disabled={disabled} style={{ accentColor:"#2563eb" }} />
-                <div>
-                  <div style={{ fontWeight:700, fontSize:14, color:form===f.id ? "#2563eb" : "#1e293b" }}>{f.name}</div>
-                  <div style={{ fontSize:12, color:"#94a3b8" }}>{f.desc}</div>
-                </div>
-              </label>
-            );
-          })}
+      {/* ② 相手の印（1頭軸流し） */}
+      {isLegs1 ? (
+        <div style={{ ...CARD, fontSize:12, color:"#64748b" }}>
+          単勝・複勝は、印（◎○▲△×）をつけた馬すべてが買い目になります。
         </div>
-      </div>
-
-      {/* 馬単 両方向トグル */}
-      {showBidirectional && (
-        <div style={{ ...CARD, border:"1px solid #bfdbfe" }}>
-          <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between" }}>
-            <div>
-              <div style={{ fontSize:13, fontWeight:700, color:"#1e40af" }}>↔ 馬単 両方向（マルチ）</div>
-              <div style={{ fontSize:12, color:"#94a3b8", marginTop:2 }}>
-                {umatanBidirectional
-                  ? "◎→相手 と 相手→◎ の両方向で生成（点数2倍）"
-                  : "◎1着固定のみ（片方向）"}
-              </div>
-            </div>
-            <button role="switch" aria-checked={umatanBidirectional}
-              aria-label="馬単両方向を切り替え"
-              onClick={() => setUmatanBidirectional(p => !p)}
-              style={{ width:44, height:24, borderRadius:12, border:"none", cursor:"pointer", flexShrink:0, position:"relative",
-                background:umatanBidirectional ? "#2563eb" : "#cbd5e1", transition:"background .2s" }}>
-              <div style={{ position:"absolute", top:2, left:umatanBidirectional ? 22 : 2, width:20, height:20,
-                borderRadius:"50%", background:"#fff", transition:"left .2s", boxShadow:"0 1px 3px rgba(0,0,0,.3)" }} />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ③ 印選択 OR フォーメーション設定 */}
-      {!isLegs1 && form !== "formation" && (
+      ) : (
         <div style={CARD}>
-          <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:10 }}>
-            ③ {form==="box" ? "対象印" : "相手の印"}
+          <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:10 }}>② 相手の印（1頭軸流し）</div>
+          <div style={{ marginBottom:8, padding:"8px 12px", background:"#f0fdf4", borderRadius:8, fontSize:12, color:"#065f46" }}>
+            ◎ = 軸（固定）　／　○▲△× = 相手（下で選択）{betType === "umatan" && "　／　◎が1着固定"}
           </div>
-          {form !== "box" && (
-            <div style={{ marginBottom:8, padding:"8px 12px", background:"#f0fdf4", borderRadius:8, fontSize:12, color:"#065f46" }}>
-              {form==="nagashi1" ? "◎ = 軸（固定）　／　○▲△× = 相手（下で選択）" : "◎○ = 軸（固定）　／　▲△× = 相手（下で選択）"}
-            </div>
-          )}
-          <div style={{ display:"flex", gap:8, flexWrap:"wrap" }} role="group" aria-label="対象印">
-            {availablePartnerMarks.map(m => (
+          <div style={{ display:"flex", gap:8, flexWrap:"wrap" }} role="group" aria-label="相手の印">
+            {DEFAULT_PARTNER_MARKS.map(m => (
               <button key={m} style={markBtnStyle(m, partnerMarks.has(m))}
                 onClick={() => togglePartner(m)} aria-pressed={partnerMarks.has(m)}>{m}</button>
             ))}
@@ -642,54 +478,10 @@ function SettingTab({ betType, form, partnerMarks, defStake, setDefStake,
         </div>
       )}
 
-      {!isLegs1 && form==="formation" && bt?.legs===3 && (
-        <div style={CARD}>
-          <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:6 }}>③ フォーメーション設定</div>
-          <div style={{ fontSize:12, color:"#64748b", marginBottom:12 }}>
-            {bt.ordered
-              ? "1着・2着・3着のそれぞれに入ると予想される馬の印を選択します。"
-              : "3つのグループそれぞれから1頭ずつ選ばれます。重複する組み合わせは自動除去されます。"}
-          </div>
-          {posLabels.map((label, posIdx) => {
-            const horsesInPos = active.filter(h => formationPos[posIdx].has(h.mark));
-            return (
-              <div key={posIdx} style={{ marginBottom:14, padding:"10px 12px", background:"#f8fafc", borderRadius:10 }}>
-                <div style={{ fontSize:12, fontWeight:700, color:"#475569", marginBottom:8 }}>
-                  {label}
-                  <span style={{ marginLeft:8, fontSize:11, fontWeight:400, color:"#94a3b8" }}>
-                    → {horsesInPos.length > 0 ? horsesInPos.map(h => `${h.num}番${h.name ? " "+h.name : ""}`).join("・") : "馬なし"}
-                  </span>
-                </div>
-                <div style={{ display:"flex", gap:8 }}>
-                  {MARKS.map(m => (
-                    <button key={m} style={{ ...markBtnStyle(m, formationPos[posIdx].has(m)), minWidth:34, fontSize:13 }}
-                      onClick={() => toggleFormationMark(posIdx, m)}
-                      aria-pressed={formationPos[posIdx].has(m)}>{m}</button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* ④ デフォルト賭け金 */}
-      <div style={CARD}>
-        <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:10 }}>④ デフォルト賭け金（円/点）</div>
-        <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
-          <input aria-label="デフォルト賭け金" style={{ ...INP, width:110 }} type="number" step="100" min="100"
-            value={defStake} onChange={e => setDefStake(Math.max(100, Number(e.target.value)))} />
-          {[100,200,500,1000].map(v => (
-            <button key={v} style={{ ...btn(defStake===v), padding:"6px 12px", fontSize:13 }}
-              onClick={() => setDefStake(v)} aria-pressed={defStake===v}>{fmt(v)}円</button>
-          ))}
-        </div>
-      </div>
-
       {previewCount !== null && (
         <div style={{ ...CARD, background:previewCount>50 ? "#fef3c7" : "#f0fdf4", border:`1px solid ${previewCount>50 ? "#fde68a" : "#86efac"}` }}>
           <div style={{ fontSize:14, fontWeight:700, color:previewCount>50 ? "#92400e" : "#065f46" }}>
-            {previewCount > 0 ? `📊 この設定では ${previewCount}点 生成されます（合計 ¥${fmt(previewCount*defStake)}）` : "⚠️ 印の条件を満たしていません"}
+            {previewCount > 0 ? `📊 この設定では ${previewCount}点 生成されます（1点100円なら ¥${fmt(previewCount*100)}）` : "⚠️ 印の条件を満たしていません"}
           </div>
         </div>
       )}
@@ -700,39 +492,10 @@ function SettingTab({ betType, form, partnerMarks, defStake, setDefStake,
       )}
 
       <button style={{ ...btn(true), width:"100%", padding:"14px 0", fontSize:16, borderRadius:12 }} onClick={generate}>
-        🎯 買い目を生成する（通常）
+        🎯 買い目を生成する
       </button>
-
-      <div style={{ ...CARD, border:"2px solid #8b5cf6", marginTop:4 }}>
-        <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:designMode ? 12 : 0 }}>
-          <div>
-            <div style={{ fontSize:13, fontWeight:700, color:"#6d28d9" }}>💰 予算から賭け金を自動配分</div>
-            <div style={{ fontSize:12, color:"#94a3b8" }}>予算を入力すると各買い目に自動配分</div>
-          </div>
-          <button role="switch" aria-checked={designMode} aria-label="予算配分モードを切り替え"
-            onClick={() => setDesignMode(p => !p)}
-            style={{ width:44, height:24, borderRadius:12, border:"none", cursor:"pointer", flexShrink:0, position:"relative",
-              background:designMode ? "#8b5cf6" : "#cbd5e1", transition:"background .2s" }}>
-            <div style={{ position:"absolute", top:2, left:designMode ? 22 : 2, width:20, height:20,
-              borderRadius:"50%", background:"#fff", transition:"left .2s", boxShadow:"0 1px 3px rgba(0,0,0,.3)" }} />
-          </button>
-        </div>
-        {designMode && (
-          <>
-            <div style={{ marginBottom:10 }}>
-              <label htmlFor="design-budget" style={{ fontSize:12, color:"#6d28d9", fontWeight:600, display:"block", marginBottom:6 }}>💰 予算（円）</label>
-              <input id="design-budget" aria-label="予算金額" style={{ ...INP, borderColor:"#c4b5fd" }}
-                type="number" step="500" placeholder="例: 3000"
-                value={designBudget} onChange={e => setDesignBudget(e.target.value)} />
-            </div>
-            {/* 賭け金配分方法 */}
-            <StakeModeToggle stakeMode={stakeMode} setStakeMode={setStakeMode} />
-            <button style={{ ...btn(true,"#8b5cf6"), width:"100%", padding:"12px 0", borderRadius:10, marginTop:12 }}
-              onClick={generateDesign}>
-              💰 予算配分で生成する
-            </button>
-          </>
-        )}
+      <div style={{ marginTop:8, fontSize:11, color:"#94a3b8", textAlign:"center" }}>
+        賭け金は生成後の「買い目」タブで、予算に合わせて配分できます。
       </div>
     </>
   );
@@ -788,7 +551,7 @@ function RedistributePanel({ bets, defaultBudget, defaultTarget, onApply }) {
 /* ================================================================
    BetsTab
 ================================================================ */
-function BetsTab({ bets, settingsDirty, designResult, bt, form, axisNums, totalStake, setScreen, setBetField, clampBetStake, applyAllStakes, onReplaceBets, defaultBudget, defaultTarget }) {
+function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, setScreen, setBetField, clampBetStake, applyAllStakes, onReplaceBets, defaultBudget, defaultTarget }) {
   if (!bets || !bets.length) {
     return (
       <div style={{ ...CARD, textAlign:"center", padding:40 }}>
@@ -828,7 +591,7 @@ function BetsTab({ bets, settingsDirty, designResult, bt, form, axisNums, totalS
             <div>
               <div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>馬券種</div>
               <div style={{ fontWeight:800, fontSize:18 }}>{bt.name}</div>
-              <div style={{ fontSize:11, opacity:0.7 }}>{FORMS.find(f => f.id===form)?.name}</div>
+              <div style={{ fontSize:11, opacity:0.7 }}>{bt.legs > 1 ? "1頭軸流し" : "印の馬すべて"}</div>
             </div>
             <div><div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>点数</div><div style={{ fontWeight:800, fontSize:22 }}>{bets.length}点</div></div>
             <div><div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>合計投資</div><div style={{ fontWeight:800, fontSize:22 }}>¥{fmt(totalStake)}</div></div>
@@ -993,8 +756,6 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget, pat
   const all_partners = [...niban_list,...sanban_list,...yoban_list,...chuui_list];
   const sub_partners = [...sanban_list,...yoban_list,...chuui_list];
 
-  const allNamed  = active.filter(h => h.name).sort((a,b) => (Number(a.odds)||999)-(Number(b.odds)||999));
-  const allOthers = allNamed.filter(h => honmei && h.num !== honmei.num);
 
   const autoMarkMap = useAutoMark
     ? [honmei_list,niban_list,sanban_list,yoban_list].reduce((acc,list,i) => {
@@ -1052,37 +813,6 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget, pat
       name:`◎○軸 三連複流し ${sub_partners.length}点`,
       combos:sub_partners.map(p => [honmei,niban,p]), tag:"2頭軸",
       desc:"◎○が両方3着以内に入る前提での三連複流し。2頭の信頼度が高い場合に有効。",
-    },
-    // ── 全頭ベース ──────────────────────────────────────────
-    honmei && allOthers.length >= 1 && {
-      id:"umaren_all", betTypeId:"umaren", betTypeName:"馬連",
-      name:`◎軸 馬連流し 全頭 (${allOthers.length}点)`,
-      combos:allOthers.map(p => [honmei,p]), tag:"全馬",
-      desc:"◎を軸に全出走馬への馬連流し。",
-    },
-    honmei && allOthers.length >= 1 && {
-      id:"wide_all", betTypeId:"wide", betTypeName:"ワイド",
-      name:`◎軸 ワイド流し 全頭 (${allOthers.length}点)`,
-      combos:allOthers.map(p => [honmei,p]), tag:"全馬",
-      desc:"◎を軸に全出走馬へのワイド流し。ワイドのオッズには幅があります。",
-    },
-    honmei && allOthers.length >= 2 && {
-      id:"sanrenpuku_all", betTypeId:"sanrenpuku", betTypeName:"三連複",
-      name:`◎軸 三連複流し 全頭 (${combinations(allOthers,2).length}点)`,
-      combos:combinations(allOthers,2).map(([a,b]) => [honmei,a,b]), tag:"全馬",
-      desc:"◎を軸に全馬の三連複流し。",
-    },
-    allNamed.length >= 2 && {
-      id:"umaren_box_all", betTypeId:"umaren", betTypeName:"馬連",
-      name:`全${allNamed.length}頭 馬連BOX (${combinations(allNamed,2).length}点)`,
-      combos:combinations(allNamed,2), tag:"全馬",
-      desc:"出走全馬の馬連BOX。JRAの控除率（約20%）の影響で期待値はマイナス確定。参考用途のみ推奨。",
-    },
-    allNamed.length >= 3 && {
-      id:"sanrenpuku_box_all", betTypeId:"sanrenpuku", betTypeName:"三連複",
-      name:`全${allNamed.length}頭 三連複BOX (${combinations(allNamed,3).length}点)`,
-      combos:combinations(allNamed,3), tag:"全馬",
-      desc:"出走全馬の三連複BOX。点数が膨大で控除率の影響により期待値は確実にマイナス。参考用途のみ。",
     },
   ].filter(Boolean);
 
@@ -1171,7 +901,6 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget, pat
         // budgetDesign と同じ計算で表示値を出す（超過なし保証）
         const perStake = budget > 0 ? Math.floor(budget/n/100)*100 : 100;
         const total    = perStake * n;
-        const isNegEV  = pat.id.endsWith("_all") && pat.betTypeId !== "wide" && n > 30;
 
         // 損益分岐: n点を均等購入したとき、1点の的中で元を取るのに必要な最低オッズ
         const breakEven = n;
@@ -1189,19 +918,14 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget, pat
         const totalRequired = canBackCalc ? comboStakes.reduce((s,v) => s+v, 0) : null;
 
         return (
-          <div key={pat.id} style={{ ...CARD, border:`1px solid ${isNegEV ? "#fde68a" : "#e2e8f0"}` }}>
-            <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:isNegEV ? 6 : 10, flexWrap:"wrap" }}>
+          <div key={pat.id} style={{ ...CARD, border:"1px solid #e2e8f0" }}>
+            <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:10, flexWrap:"wrap" }}>
               <span style={{ fontWeight:700, fontSize:15 }}>{pat.name}</span>
               <span style={{ fontSize:11, fontWeight:700, borderRadius:20, padding:"2px 8px",
                 background:TAG_COLOR[pat.tag]||"#64748b", color:"#fff" }}>{pat.tag}</span>
               <span style={{ fontSize:12, color:"#94a3b8", marginLeft:"auto" }}>{pat.betTypeName}</span>
             </div>
 
-            {isNegEV && (
-              <div style={{ marginBottom:10, padding:"6px 10px", background:"#fef3c7", borderRadius:6, fontSize:12, color:"#92400e", fontWeight:700 }}>
-                ⚠️ 全頭BOXはJRAの控除率（約20%）により期待値がマイナスになります
-              </div>
-            )}
 
             {/* 複勝パターンのJRA規定注意 */}
             {pat.betTypeId === "fukusho" && (
@@ -1318,94 +1042,53 @@ export default function KeibaApp() {
   const [count,         setCount]         = useState(SAVED?.count ?? 8);
   const [horses,        setHorses]        = useState(() => Array.isArray(SAVED?.horses) && SAVED.horses.length === 18 ? SAVED.horses : makeHorses());
   const [betType,       setBetType]       = useState(SAVED?.betType ?? "umaren");
-  const [form,          setForm]          = useState(SAVED?.form ?? "box");
-  const [partnerMarks,  setPartnerMarks]  = useState(() => new Set(SAVED?.partnerMarks ?? ["◎","○","▲","△","×"]));
-  const [defStake,      setDefStake]      = useState(SAVED?.defStake ?? 100);
+  const [partnerMarks,  setPartnerMarks]  = useState(() => new Set((SAVED?.partnerMarks ?? DEFAULT_PARTNER_MARKS).filter(m => m !== "◎")));
   const [bets,          setBets]          = useState(SAVED?.bets ?? null);
   const [designResult,  setDesignResult]  = useState(SAVED?.designResult ?? null);
   const [settingsDirty, setSettingsDirty] = useState(SAVED?.settingsDirty ?? false);
   const [screen,        setScreen]        = useState(SAVED?.screen ?? "input");
-  const [designMode,    setDesignMode]    = useState(SAVED?.designMode ?? false);
-  const [designBudget,  setDesignBudget]  = useState(SAVED?.designBudget ?? "");
   const [patternBudget, setPatternBudget] = useState(SAVED?.patternBudget ?? "3000");
   const [patternTarget, setPatternTarget] = useState(SAVED?.patternTarget ?? "");
   const [stakeMode,     setStakeMode]     = useState(SAVED?.stakeMode ?? "uniform");      // 共有: 設定/パターン両タブで使用
-  const [umatanBidirectional, setUmatanBidirectional] = useState(SAVED?.umatanBidirectional ?? false);
-  const [formationPos,        setFormationPos]        = useState(() =>
-    Array.isArray(SAVED?.formationPos) && SAVED.formationPos.length === 3
-      ? SAVED.formationPos.map(a => new Set(a))
-      : DEFAULT_FORMATION_POS.map(s => new Set(s)));
 
   // 変更のたびに端末へ自動保存（Setは配列に変換）
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        raceName, count, horses, betType, form, defStake, bets, designResult, settingsDirty,
-        screen, designMode, designBudget, patternBudget, patternTarget, stakeMode, umatanBidirectional, oddsTime,
-        partnerMarks:[...partnerMarks], formationPos:formationPos.map(s => [...s]),
+        raceName, count, horses, betType, bets, designResult, settingsDirty,
+        screen, patternBudget, patternTarget, stakeMode, oddsTime,
+        partnerMarks:[...partnerMarks],
       }));
     } catch { /* 容量超過・プライベートモード等は無視 */ }
-  }, [raceName, count, horses, betType, form, defStake, bets, designResult, settingsDirty, screen,
-      designMode, designBudget, patternBudget, patternTarget, stakeMode, umatanBidirectional, oddsTime, partnerMarks, formationPos]);
+  }, [raceName, count, horses, betType, bets, designResult, settingsDirty, screen,
+      patternBudget, patternTarget, stakeMode, oddsTime, partnerMarks]);
 
   const resetAll = useCallback(() => {
     try { localStorage.removeItem(STORAGE_KEY); } catch { /* noop */ }
-    setRaceName(""); setOddsTime(null); setCount(8); setHorses(makeHorses()); setBetType("umaren"); setForm("box");
-    setPartnerMarks(new Set(["◎","○","▲","△","×"])); setDefStake(100); setBets(null); setDesignResult(null);
-    setSettingsDirty(false); setDesignMode(false); setDesignBudget(""); setPatternBudget("3000");
-    setPatternTarget(""); setStakeMode("uniform"); setUmatanBidirectional(false);
-    setFormationPos(DEFAULT_FORMATION_POS.map(s => new Set(s)));
+    setRaceName(""); setOddsTime(null); setCount(8); setHorses(makeHorses()); setBetType("umaren");
+    setPartnerMarks(new Set(DEFAULT_PARTNER_MARKS)); setBets(null); setDesignResult(null);
+    setSettingsDirty(false); setPatternBudget("3000");
+    setPatternTarget(""); setStakeMode("uniform");
   }, []);
 
   const active   = useMemo(() => horses.slice(0, count).filter(h => !h.scratched), [horses, count]);   // 取消馬を除く出走馬
   const bt       = useMemo(() => BET_TYPES.find(b => b.id===betType), [betType]);
   const isLegs1  = bt.legs === 1;
-  const availablePartnerMarks =
-    form==="nagashi2" ? ["▲","△","×"] :
-    form==="nagashi1" ? ["○","▲","△","×"] : ["◎","○","▲","△","×"];
   const totalStake = useMemo(() => bets ? bets.reduce((s,b) => s+(Number(b.stake)||0), 0) : 0, [bets]);
   const axisNums   = useMemo(() => new Set(
-    form==="nagashi1" ? active.filter(h => h.mark==="◎").map(h => h.num) :
-    form==="nagashi2" ? active.filter(h => ["◎","○"].includes(h.mark)).map(h => h.num) : []
-  ), [form, active]);
+    isLegs1 ? [] : active.filter(h => h.mark==="◎").map(h => h.num)
+  ), [isLegs1, active]);
   const previewCount = useMemo(() => {
-    if (isLegs1) return null;
-    try { return generateCombos(betType, form, active, partnerMarks, { umatanBidirectional, formationPos }).length; }
+    try { return generateCombos(betType, active, partnerMarks).length; }
     catch(_e) { return null; }
-  }, [betType, form, active, partnerMarks, isLegs1, umatanBidirectional, formationPos]);
+  }, [betType, active, partnerMarks]);
 
   const markDirty = useCallback(() => { setSettingsDirty(true); setDesignResult(null); }, []);
 
-  const changeBetType = useCallback(v => {
-    setBetType(v);
-    const newBt = BET_TYPES.find(b => b.id===v);
-    let nextForm = form;
-    if (newBt.legs === 1) nextForm = "box";
-    else if (newBt.legs !== 3 && (form==="formation" || form==="nagashi2")) nextForm = "box";
-    if (nextForm !== form || newBt.legs === 1) {
-      setForm(nextForm);
-      setPartnerMarks(new Set(DEFAULT_PARTNER_MARKS[nextForm])); // 前のフォームの対象印が残らないようにする
-    }
-    markDirty();
-  }, [markDirty, form]);
-
-  const changeForm = useCallback(v => {
-    setForm(v);
-    setPartnerMarks(new Set(DEFAULT_PARTNER_MARKS[v] || DEFAULT_PARTNER_MARKS.box));
-    markDirty();
-  }, [markDirty]);
+  const changeBetType = useCallback(v => { setBetType(v); markDirty(); }, [markDirty]);
 
   const togglePartner = useCallback(m => {
     setPartnerMarks(prev => { const s=new Set(prev); s.has(m)?s.delete(m):s.add(m); return s; });
-    markDirty();
-  }, [markDirty]);
-
-  const toggleFormationMark = useCallback((posIdx, mark) => {
-    setFormationPos(prev => {
-      const next = prev.map(s => new Set(s));
-      next[posIdx].has(mark) ? next[posIdx].delete(mark) : next[posIdx].add(mark);
-      return next;
-    });
     markDirty();
   }, [markDirty]);
 
@@ -1503,24 +1186,16 @@ export default function KeibaApp() {
         )}
         {screen==="setting" && (
           <SettingTab
-            betType={betType} form={form} partnerMarks={partnerMarks}
-            defStake={defStake} setDefStake={setDefStake}
-            isLegs1={isLegs1} availablePartnerMarks={availablePartnerMarks}
-            previewCount={previewCount}
-            changeBetType={changeBetType} changeForm={changeForm}
+            betType={betType} partnerMarks={partnerMarks} isLegs1={isLegs1}
+            previewCount={previewCount} changeBetType={changeBetType}
             togglePartner={togglePartner} active={active} onBetsReady={onBetsReady}
-            designMode={designMode} setDesignMode={setDesignMode}
-            designBudget={designBudget} setDesignBudget={setDesignBudget}
-            stakeMode={stakeMode} setStakeMode={setStakeMode}
-            umatanBidirectional={umatanBidirectional} setUmatanBidirectional={setUmatanBidirectional}
-            formationPos={formationPos} toggleFormationMark={toggleFormationMark}
             count={active.length}
           />
         )}
         {screen==="bets" && (
           <BetsTab
             bets={bets} settingsDirty={settingsDirty} designResult={designResult}
-            bt={bt} form={form} axisNums={axisNums} totalStake={totalStake}
+            bt={bt} axisNums={axisNums} totalStake={totalStake}
             setScreen={setScreen} setBetField={setBetField}
             clampBetStake={clampBetStake} applyAllStakes={applyAllStakes}
             onReplaceBets={replaceBets} defaultBudget={designResult?.budget ?? Number(patternBudget) ?? 0}
