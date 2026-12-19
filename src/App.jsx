@@ -804,17 +804,32 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
       {result && (
         <>
           {result.plans.map(pl => (
-            <div key={pl.btId} style={{ display:"flex", gap:8, fontSize:12, color:"#475569", padding:"6px 0", borderTop:"1px solid #f1f5f9" }}>
-              <span style={{ fontWeight:800, minWidth:44 }}>{typeName(pl.btId)}</span>
-              <span style={{ flex:1, lineHeight:1.6 }}>
-                {pl.combos.map((c, j) => `${c.map(h => h.num).join(sep(pl.btId))} ¥${fmt(pl.stakes[j])}`).join("、")}
-              </span>
-              <span style={{ fontWeight:700 }}>¥{fmt(pl.stakes.reduce((a, b) => a + b, 0))}</span>
+            <div key={pl.btId} style={{ fontSize:12, color:"#475569", padding:"8px 0", borderTop:"1px solid #f1f5f9" }}>
+              <div style={{ display:"flex", justifyContent:"space-between", fontWeight:800, marginBottom:4 }}>
+                <span>{typeName(pl.btId)}</span>
+                <span>¥{fmt(pl.stakes.reduce((a, b) => a + b, 0))}</span>
+              </div>
+              {pl.combos.map((c, j) => {
+                const base = betBase(0, c, pl.btId, model);
+                const est = base.oddsEst, odds = Number(base.resultOdds);
+                const lo = est ? est.low : odds, hi = est ? est.high : odds;
+                return (
+                  <div key={j} style={{ marginBottom:3 }}>
+                    {c.map(h => h.num).join(sep(pl.btId))}　¥{fmt(pl.stakes[j])}
+                    {odds > 0 && (
+                      <span style={{ color:"#64748b" }}>
+                        　{est ? `${lo}〜${hi}倍` : `${odds}倍`}　払戻 ¥{fmt(calcPayout(lo, pl.stakes[j]))}{est ? `〜${fmt(calcPayout(hi, pl.stakes[j]))}` : ""}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           ))}
           <div style={{ fontSize:12, color:"#475569", margin:"8px 0", fontWeight:700 }}>
             合計 {result.plans.reduce((a, pl) => a + pl.combos.length, 0)}点　¥{fmt(result.total)}
           </div>
+          <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>払戻は、その1点が当たったときの金額です。オッズは単勝から推定した幅で、実際とはずれます。</div>
           <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"10px 0", borderRadius:8 }}
             onClick={() => {
               const bets = []; let id = 0;
