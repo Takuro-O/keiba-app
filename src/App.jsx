@@ -727,7 +727,7 @@ function TargetFinder({ active, model, budget, target, adoptPattern }) {
       <div style={{ fontSize:12, color:"#94a3b8" }}>全馬の単勝オッズが必要です。馬入力タブで入れてください。</div>
     </div>
   );
-  let rows = [], multis = [];
+  let rows = [], multis = [], matsu = [];
   if (horse) {
     const all = [];
     const others = active.filter(h => h.num !== horse.num);
@@ -767,6 +767,30 @@ function TargetFinder({ active, model, budget, target, adoptPattern }) {
       }
       if (pick.length >= 2) multis.push({ btId, pick, total:sum, prob:Math.min(0.99, pick.reduce((a, r) => a + r.prob, 0)) });
     }
+    // 松竹梅: 梅は元返し、竹は予算の3倍、松は目標払戻以上。的中のしやすさが最大の3点を探す
+    if (budget >= 500) {
+      const T = budget;
+      for (const btId of ["wide","umaren","umatan","sanrenpuku","sanrentan"]) {
+        const list = all.filter(r => r.btId === btId).sort((a, b) => a.odds - b.odds);
+        if (list.length < 3) continue;
+        const pool = list.length <= 40 ? list
+          : Array.from({ length:40 }, (_, i) => list[Math.round(i * (list.length - 1) / 39)]);
+        let best = null;
+        for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) for (let k = j + 1; k < pool.length; k++) {
+          const [a, b, c] = [pool[i], pool[j], pool[k]];
+          const goal = Math.max(target, 5 * T);
+          const s1 = roundUp100(T / a.odds), s2 = roundUp100(3 * T / b.odds), s3 = roundUp100(goal / c.odds);
+          if (s1 + s2 + s3 > T) continue;
+          // 払戻が狙いより大きくずれる組み合わせは除く
+          if (a.odds * s1 > 1.6 * T || b.odds * s2 > 1.6 * 3 * T || c.odds * s3 > 1.6 * goal) continue;
+          const prob = a.prob + b.prob + c.prob;
+          if (!best || prob > best.prob) best = { btId, prob, tiers:[["梅", a, s1], ["竹", b, s2], ["松", c, s3]] };
+        }
+        if (best) matsu.push(best);
+      }
+      matsu.sort((a, b) => b.prob - a.prob);
+      matsu = matsu.slice(0, 2);
+    }
     multis.sort((a, b) => b.prob - a.prob);
     multis = multis.slice(0, 3);
     rows.sort((a, b) => b.prob - a.prob || a.stake - b.stake);
@@ -788,6 +812,40 @@ function TargetFinder({ active, model, budget, target, adoptPattern }) {
           {budget > 0 ? `予算 ¥${fmt(budget)} で目標に届く買い目がありません。予算を増やすか、目標を下げてください。` : "候補がありません。"}
         </div>
       )}
+      {horse && budget < 500 && (
+        <div style={{ fontSize:12, color:"#94a3b8", marginTop:10 }}>松竹梅の提案は、予算を500円以上入れると出ます。</div>
+      )}
+      {horse && budget >= 500 && matsu.length === 0 && (
+        <div style={{ fontSize:12, color:"#94a3b8", marginTop:10 }}>この馬では松竹梅を組めません。オッズが高すぎるか、予算が足りません。</div>
+      )}
+      {matsu.length > 0 && (
+        <div style={{ marginTop:14, fontSize:12, fontWeight:700, color:"#475569" }}>
+          松竹梅　予算 ¥{fmt(budget)} 以内で、梅は元返し、竹は3倍、松は目標以上
+        </div>
+      )}
+      {matsu.map((m, i) => (
+        <div key={"x"+i} style={{ marginTop:10, padding:10, border:"1px solid #fde68a", background:"#fffdf5", borderRadius:8 }}>
+          <div style={{ fontWeight:700, fontSize:14, marginBottom:6 }}>{btName(m.btId)}　{horse.num}番を絡める</div>
+          {m.tiers.map(([label, r, stake]) => (
+            <div key={label} style={{ fontSize:12, color:"#475569", marginBottom:4, display:"flex", gap:8 }}>
+              <span style={{ fontWeight:800, width:16 }}>{label}</span>
+              <span style={{ flex:1 }}>
+                {r.combo.map(h => h.num).join(BET_TYPES.find(b => b.id === m.btId).ordered ? "→" : "-")}　¥{fmt(stake)}　{r.odds}倍
+              </span>
+              <span style={{ fontWeight:700 }}>
+                {label === "梅" ? "元返し" : `¥${fmt(Math.floor(r.odds * stake / 10) * 10)}`}
+              </span>
+            </div>
+          ))}
+          <div style={{ fontSize:12, color:"#475569", margin:"6px 0 8px" }}>
+            いずれかが当たる目安 {m.prob >= 0.1 ? Math.round(m.prob*100) : (m.prob*100).toFixed(1)}%
+          </div>
+          <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"8px 0", borderRadius:8 }}
+            onClick={() => adoptPattern(m.tiers.map(([label, r, stake], j) => ({ ...r.base, id:j, stake, aiLabel:`松竹梅 ${label}` })), m.btId)}>
+            この松竹梅にする
+          </button>
+        </div>
+      ))}
       {multis.length > 0 && (
         <div style={{ marginTop:14, fontSize:12, fontWeight:700, color:"#475569" }}>
           複数買い　どの組み合わせで当たっても払戻が目標に届きます
