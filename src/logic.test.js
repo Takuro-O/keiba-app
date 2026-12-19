@@ -1,0 +1,73 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { parseShutuba } from "./parse.js";
+import { combinations, permutations, calcPayout, getMinHorses, mixCombos, planMix, MIX_MAXPTS } from "./logic.js";
+
+const r = parseShutuba(readFileSync(new URL("./__fixtures__/shutuba.txt", import.meta.url), "utf-8"));
+const active = r.horses.filter(h => !h.scratched);
+const byNum = n => active.find(h => h.num === n);
+const honmei = byNum(12);
+const partners = [3, 1, 9, 10].map(byNum);
+
+describe("基本の計算", () => {
+  it("払戻は10円未満切り捨て", () => {
+    expect(calcPayout(3.1, 200)).toBe(620);
+    expect(calcPayout(2.55, 100)).toBe(250);
+    expect(calcPayout(0, 100)).toBeNull();
+  });
+  it("券種ごとの最小頭数", () => {
+    expect(getMinHorses("sanrentan")).toBe(4);
+    expect(getMinHorses("wide")).toBe(3);
+    expect(getMinHorses("tansho")).toBe(1);
+  });
+  it("組み合わせと順列の数", () => {
+    expect(combinations([1, 2, 3, 4], 2).length).toBe(6);
+    expect(permutations([1, 2, 3, 4], 2).length).toBe(12);
+  });
+});
+
+describe("相手のずらし方", () => {
+  it("ワイド2点と馬連1点で、相手が重ならない", () => {
+    const pts = { ...MIX_MAXPTS };
+    const wide = mixCombos("wide", honmei, partners, pts).map(c => c[1].num);
+    const umaren = mixCombos("umaren", honmei, partners, pts).map(c => c[1].num);
+    expect(wide).toEqual([3, 1]);
+    expect(umaren).toEqual([9]);
+  });
+  it("三連単は◎1着固定で、重複しない", () => {
+    const c = mixCombos("sanrentan", honmei, partners, { ...MIX_MAXPTS, sanrentan: 12 });
+    expect(c.length).toBe(12);
+    expect(c.every(x => x[0].num === 12)).toBe(true);
+    expect(new Set(c.map(x => x.map(h => h.num).join("-"))).size).toBe(12);
+  });
+});
+
+describe("planMix 予算配分", () => {
+  const types = ["wide", "umaren", "sanrentan"];
+  const run = budget => planMix(types, { ...MIX_MAXPTS }, budget, honmei, partners, active, null);
+
+  it("1000円で6点、合計は1000円", () => {
+    const p = run(1000);
+    expect(p.plans.reduce((a, x) => a + x.combos.length, 0)).toBe(6);
+    expect(p.total).toBe(1000);
+  });
+  it("どの予算でも、合計が予算以内で、賭け金は100円単位", () => {
+    for (const b of [300, 500, 1000, 1700, 3000, 10000]) {
+      const p = run(b);
+      expect(p.total).toBeLessThanOrEqual(b);
+      for (const pl of p.plans) for (const s of pl.stakes) { expect(s).toBeGreaterThanOrEqual(100); expect(s % 100).toBe(0); }
+    }
+  });
+  it("予算が足りない券種は外れる", () => {
+    const p = run(300);
+    expect(p.plans.length).toBeLessThan(3);
+  });
+  it("◎がなければ null", () => {
+    expect(planMix(types, { ...MIX_MAXPTS }, 1000, undefined, partners, active, null)).toBeNull();
+  });
+  it("頭数が足りない券種は組まない", () => {
+    const four = active.slice(0, 3);
+    const p = planMix(["sanrentan"], { ...MIX_MAXPTS }, 1000, four[0], four.slice(1), four, null);
+    expect(p).toBeNull();
+  });
+});

@@ -21,11 +21,14 @@ GitHub上のエディタ（ファイルを開いて鉛筆アイコン、また�
 npm install
 npm run dev     # 開発サーバー
 npm run build   # dist/index.html（単一ファイル）を生成
+npm test        # 自動テスト（取り込み・オッズ推定・予算配分）
 ```
 
 ## 構成
 - `src/App.jsx` — 画面とロジック本体
 - `src/parse.js` — 出馬表の貼り付けテキストの解析
 - `src/oddsModel.js` — 単勝オッズからの推定オッズ
+- `src/logic.js` — 券種ミックスの計算（相手のずらし方、予算配分）
+- `src/*.test.js` — 自動テスト。`main` に push すると、テストが通った場合だけ公開されます
 
 入力内容はブラウザのlocalStorageに保存され、サーバーには送信されません。
