@@ -742,12 +742,14 @@ const TIER_NAME   = ["的中重視", "中間", "高配当"];
 const MIX_MAXPTS  = { tansho:1, wide:2, umaren:1, umatan:2, sanrenpuku:3, sanrentan:3 };
 
 function mixCombos(btId, honmei, partners, k) {
-  const p = partners;
+  // ◎=軸。相手は ○▲△ の順に、券種ごとにずらして使う（同じ相手に集中させない）
+  const [b, c, d] = partners;
   if (btId === "tansho") return [[honmei]].slice(0, k);
-  if (btId === "wide" || btId === "umaren" || btId === "umatan") return p.slice(0, k).map(x => [honmei, x]);
-  const top = p.slice(0, 3);
-  if (btId === "sanrenpuku") return combinations(top, 2).slice(0, k).map(([a, b]) => [honmei, a, b]);
-  if (btId === "sanrentan")  return permutations(top, 2).slice(0, k).map(([a, b]) => [honmei, a, b]);
+  if (btId === "wide")   return [b, c].filter(Boolean).slice(0, k).map(x => [honmei, x]);
+  if (btId === "umaren") return [[honmei, d || partners[partners.length - 1]]].slice(0, k);
+  if (btId === "umatan") return [b, c, d].filter(Boolean).slice(0, k).map(x => [honmei, x]);
+  if (btId === "sanrenpuku") return [[b, c], [b, d], [c, d]].filter(pr => pr.every(Boolean)).slice(0, k).map(([x, y]) => [honmei, x, y]);
+  if (btId === "sanrentan")  return [[b, c], [c, b], [d, b]].filter(pr => pr.every(Boolean)).slice(0, k).map(([x, y]) => [honmei, x, y]);
   return [];
 }
 
@@ -788,7 +790,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
     <div style={CARD}>
       <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:4 }}>券種を組み合わせる</div>
       <div style={{ fontSize:12, color:"#64748b", marginBottom:10 }}>
-        予算 ¥{fmt(budget)} を、的中重視 4割、中間 3割、高配当 3割で分けます。同じ役割の券種は等分です。
+        予算 ¥{fmt(budget)} を、的中重視 4割、中間 3割、高配当 3割で分けます。同じ役割の券種は等分です。◎を軸に、相手は券種ごとにずらします。
       </div>
       <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginBottom:10 }} role="group" aria-label="組み合わせる券種">
         {MIX_TYPES.map(t => (
