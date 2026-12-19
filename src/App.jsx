@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { parseShutuba } from "./parse.js";
 import { makeOddsModel } from "./oddsModel.js";
-import { calcPayout, getMinHorses, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix } from "./logic.js";
+import { tierLabel, calcPayout, getMinHorses, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix } from "./logic.js";
 
 /* ================================================================
    PURE HELPERS
@@ -99,6 +99,19 @@ function Msg({ msg }) {
 /* ================================================================
    CopyBetsButton — 買い目をクリップボードにコピー
 ================================================================ */
+const TIER_STYLE = {
+  "松":    { color:"#b91c1c", background:"#fee2e2" },
+  "竹":    { color:"#15803d", background:"#dcfce7" },
+  "梅":    { color:"#1d4ed8", background:"#dbeafe" },
+  "元割れ": { color:"#64748b", background:"#f1f5f9" },
+};
+function TierBadge({ payout, totalStake }) {
+  const t = tierLabel(payout, totalStake);
+  if (!t) return null;
+  return <span style={{ ...TIER_STYLE[t], fontSize:11, fontWeight:800, borderRadius:6, padding:"1px 6px", marginLeft:6 }}>{t}</span>;
+}
+const TIER_NOTE = "印は、当たったときの払戻が投資額の何倍かです。松は9倍以上、竹は3倍以上、梅は元返し以上、元割れは当たっても元が取れません。";
+
 function CopyBetsButton({ bets, bt }) {
   const [copied, setCopied] = useState(false);
   function handleCopy() {
@@ -344,7 +357,7 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
                   }}>
                     {payout ? (
                       <>
-                        <div>{bet.oddsEst && Number(bet.resultOdds) === bet.oddsEst.mid ? "約" : ""}¥{fmt(payout)}</div>
+                        <div>{bet.oddsEst && Number(bet.resultOdds) === bet.oddsEst.mid ? "約" : ""}¥{fmt(payout)}<TierBadge payout={payout} totalStake={totalStake} /></div>
                         <div style={{ fontSize:11, fontWeight:400 }}>{roi}%</div>
                       </>
                     ) : "—"}
@@ -355,7 +368,7 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
           );
         })}
         <div style={{ fontSize:11, color:"#94a3b8", lineHeight:1.6 }}>
-          回収率は、その1点が当たった場合の全投資額に対する割合です。払戻は10円単位切り捨て。
+          回収率は、その1点が当たった場合の全投資額に対する割合です。払戻は10円単位切り捨て。{TIER_NOTE}
         </div>
       </div>
 
@@ -418,6 +431,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                 return (
                   <div key={j} style={{ marginBottom:3 }}>
                     {c.map(h => h.num).join(sep(pl.btId))}　¥{fmt(pl.stakes[j])}
+                    {odds > 0 && <TierBadge payout={calcPayout(odds, pl.stakes[j])} totalStake={result.total} />}
                     {odds > 0 && (
                       <span style={{ color:"#64748b" }}>
                         　{est ? "約" : ""}{odds}倍{est ? " 目安" : ""}　払戻 {est ? "約" : ""}¥{fmt(calcPayout(odds, pl.stakes[j]))}
@@ -432,6 +446,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
             合計 {result.plans.reduce((a, pl) => a + pl.combos.length, 0)}点　¥{fmt(result.total)}
           </div>
           <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>点数が予算に対して多いと、1点100円を下回らない範囲に減ります。払戻は、その1点が当たったときの金額です。「目安」のオッズは単勝からの計算値で、実際とはかなりずれます。特に三連単は大きくずれるので、購入前に実際のオッズで確認してください。</div>
+          <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>{TIER_NOTE}</div>
           <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"10px 0", borderRadius:8 }}
             onClick={() => {
               const bets = []; let id = 0;

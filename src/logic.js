@@ -88,3 +88,13 @@ export function planMix(types, pts, budget, honmei, partners, active, model) {
   return { plans, total };
 }
 
+
+/** 払戻が投資額の何倍かで、買い目の位置づけを返す。松9倍以上、竹3倍以上、梅1倍以上、それ未満は元割れ */
+export function tierLabel(payout, totalStake) {
+  if (!(payout > 0) || !(totalStake > 0)) return null;
+  const r = payout / totalStake;
+  if (r >= 9) return "松";
+  if (r >= 3) return "竹";
+  if (r >= 1) return "梅";
+  return "元割れ";
+}

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { parseShutuba } from "./parse.js";
-import { combinations, permutations, calcPayout, getMinHorses, mixCombos, planMix, MIX_MAXPTS } from "./logic.js";
+import { tierLabel, combinations, permutations, calcPayout, getMinHorses, mixCombos, planMix, MIX_MAXPTS } from "./logic.js";
 
 const r = parseShutuba(readFileSync(new URL("./__fixtures__/shutuba.txt", import.meta.url), "utf-8"));
 const active = r.horses.filter(h => !h.scratched);
@@ -69,5 +69,15 @@ describe("planMix 予算配分", () => {
     const four = active.slice(0, 3);
     const p = planMix(["sanrentan"], { ...MIX_MAXPTS }, 1000, four[0], four.slice(1), four, null);
     expect(p).toBeNull();
+  });
+});
+
+describe("tierLabel 松竹梅", () => {
+  it("払戻が投資額の倍率で決まる", () => {
+    expect(tierLabel(9000, 1000)).toBe("松");
+    expect(tierLabel(3000, 1000)).toBe("竹");
+    expect(tierLabel(1000, 1000)).toBe("梅");
+    expect(tierLabel(999, 1000)).toBe("元割れ");
+    expect(tierLabel(null, 1000)).toBeNull();
   });
 });
