@@ -320,11 +320,9 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
       {/* 買い目一覧 */}
       <div style={CARD}>
         <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:8 }}>買い目一覧</div>
-        {(hasEst || bets.some(b => b.aiLabel)) && (
-          <div style={{ fontSize:11, color:"#475569", marginBottom:10, lineHeight:1.6 }}>
-            {hasEst && "オッズは単勝からの推定値です。実際のオッズを入れると正確になります。"}
-            {hasEst && bets.some(b => b.aiLabel) && " "}
-            {bets.some(b => b.aiLabel) && <span style={{ color:"#64748b" }}>パターンから採用</span>}
+        {hasEst && (
+          <div style={{ fontSize:12, color:"#92400e", background:"#fffbeb", border:"1px solid #fcd34d", borderRadius:8, padding:"8px 10px", marginBottom:10, lineHeight:1.6 }}>
+            「目安」のオッズは、単勝からの計算値で、実際とはかなりずれます。特に三連単は大きくずれます。購入前に、実際のオッズを入れ直してください。
           </div>
         )}
         {bets.map((bet, idx) => {
@@ -363,7 +361,7 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
                   <label htmlFor={`odds-${bet.id}`} style={{ fontSize:11, color:"#94a3b8", display:"block", marginBottom:4 }}>オッズ</label>
                   <input id={`odds-${bet.id}`} style={INP} type="number" step="0.1" min="1"
                     placeholder="—" value={bet.resultOdds} onChange={e => setBetField(bet.id,"resultOdds",e.target.value)} />
-                  {bet.oddsEst && Number(bet.resultOdds) === bet.oddsEst.mid && <div style={{ fontSize:10, color:"#64748b", marginTop:3 }}>推定</div>}
+                  {bet.oddsEst && Number(bet.resultOdds) === bet.oddsEst.mid && <div style={{ fontSize:11, fontWeight:700, color:"#b45309", marginTop:3 }}>目安</div>}
                 </div>
                 <div>
                   <div style={{ fontSize:11, color:"#94a3b8", marginBottom:4 }}>払戻 / 回収率</div>
@@ -373,7 +371,7 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
                   }}>
                     {payout ? (
                       <>
-                        <div>¥{fmt(payout)}</div>
+                        <div>{bet.oddsEst && Number(bet.resultOdds) === bet.oddsEst.mid ? "約" : ""}¥{fmt(payout)}</div>
                         <div style={{ fontSize:11, fontWeight:400 }}>{roi}%</div>
                       </>
                     ) : "—"}
@@ -509,7 +507,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                     {c.map(h => h.num).join(sep(pl.btId))}　¥{fmt(pl.stakes[j])}
                     {odds > 0 && (
                       <span style={{ color:"#64748b" }}>
-                        　{odds}倍{est ? " 推定" : ""}　払戻 ¥{fmt(calcPayout(odds, pl.stakes[j]))}
+                        　{est ? "約" : ""}{odds}倍{est ? " 目安" : ""}　払戻 {est ? "約" : ""}¥{fmt(calcPayout(odds, pl.stakes[j]))}
                       </span>
                     )}
                   </div>
@@ -520,7 +518,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
           <div style={{ fontSize:12, color:"#475569", margin:"8px 0", fontWeight:700 }}>
             合計 {result.plans.reduce((a, pl) => a + pl.combos.length, 0)}点　¥{fmt(result.total)}
           </div>
-          <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>点数が予算に対して多いと、1点100円を下回らない範囲に減ります。払戻は、その1点が当たったときの金額です。オッズは単勝からの推定値で、実際とはずれます。</div>
+          <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>点数が予算に対して多いと、1点100円を下回らない範囲に減ります。払戻は、その1点が当たったときの金額です。「目安」のオッズは単勝からの計算値で、実際とはかなりずれます。特に三連単は大きくずれるので、購入前に実際のオッズで確認してください。</div>
           <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"10px 0", borderRadius:8 }}
             onClick={() => {
               const bets = []; let id = 0;
