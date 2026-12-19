@@ -723,7 +723,7 @@ function TargetFinder({ active, model, budget, target, adoptPattern }) {
   const horse = active.find(h => String(h.num) === must);
   if (!model) return (
     <div style={CARD}>
-      <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:6 }}>この馬を絡めて目標を狙う</div>
+      <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:6 }}>この馬を絡めて買い目を探す</div>
       <div style={{ fontSize:12, color:"#94a3b8" }}>全馬の単勝オッズが必要です。馬入力タブで入れてください。</div>
     </div>
   );
@@ -752,13 +752,13 @@ function TargetFinder({ active, model, budget, target, adoptPattern }) {
         const base = betBase(0, combo, btId, model);
         const odds = Number(base.resultOdds);
         if (!(odds > 0)) continue;
-        const stake = roundUp100(target / odds);
+        const stake = target > 0 ? roundUp100(target / odds) : 0;
         all.push({ btId, combo, base, odds, stake, prob: PAYBACK_RATE[btId] / odds });
       }
     }
-    rows = all.filter(r => !(budget > 0 && r.stake > budget));
+    rows = target > 0 ? all.filter(r => !(budget > 0 && r.stake > budget)) : [];
     // 複数買い: 券種ごとに、的中しやすい組み合わせから予算内で足していく
-    for (const btId of ["wide","umaren","umatan","sanrenpuku","sanrentan"]) {
+    for (const btId of target > 0 ? ["wide","umaren","umatan","sanrenpuku","sanrentan"] : []) {
       const list = all.filter(r => r.btId === btId).sort((a, b) => b.prob - a.prob);
       const pick = []; let sum = 0;
       for (const r of list) {
@@ -767,9 +767,9 @@ function TargetFinder({ active, model, budget, target, adoptPattern }) {
       }
       if (pick.length >= 2) multis.push({ btId, pick, total:sum, prob:Math.min(0.99, pick.reduce((a, r) => a + r.prob, 0)) });
     }
-    // 松竹梅: 梅は元返し、竹は予算の3倍、松は目標払戻以上。的中のしやすさが最大の3点を探す
+    // 松竹梅: 払戻の比率が 梅:竹:松 = 1:3:9 になるように、予算内で賭け金を配分する。目標払戻は使わない
     if (budget >= 500) {
-      const T = budget;
+      const T = budget, R = [1, 3, 9];
       for (const btId of ["wide","umaren","umatan","sanrenpuku","sanrentan"]) {
         const list = all.filter(r => r.btId === btId).sort((a, b) => a.odds - b.odds);
         if (list.length < 3) continue;
@@ -777,14 +777,19 @@ function TargetFinder({ active, model, budget, target, adoptPattern }) {
           : Array.from({ length:40 }, (_, i) => list[Math.round(i * (list.length - 1) / 39)]);
         let best = null;
         for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) for (let k = j + 1; k < pool.length; k++) {
-          const [a, b, c] = [pool[i], pool[j], pool[k]];
-          const goal = Math.max(target, 5 * T);
-          const s1 = roundUp100(T / a.odds), s2 = roundUp100(3 * T / b.odds), s3 = roundUp100(goal / c.odds);
-          if (s1 + s2 + s3 > T) continue;
-          // 払戻が狙いより大きくずれる組み合わせは除く
-          if (a.odds * s1 > 1.6 * T || b.odds * s2 > 1.6 * 3 * T || c.odds * s3 > 1.6 * goal) continue;
-          const prob = a.prob + b.prob + c.prob;
-          if (!best || prob > best.prob) best = { btId, prob, tiers:[["梅", a, s1], ["竹", b, s2], ["松", c, s3]] };
+          const t3 = [pool[i], pool[j], pool[k]];
+          const f = t3.reduce((a, r, x) => a + R[x] / r.odds, 0);
+          if (f > 1) continue;                       // 梅が元返しにならない
+          // 梅の払戻を L とし、予算に収まる最大の L を探す（元返し以上）
+          let found = null;
+          for (let L = T / f; L >= T; L -= T / 20) {
+            const st = t3.map((r, x) => roundUp100(R[x] * L / r.odds));
+            if (st.reduce((a, v) => a + v, 0) <= T) { found = st; break; }
+          }
+          if (!found) continue;
+          if (t3[0].odds * found[0] < T) continue;
+          const prob = t3.reduce((a, r) => a + r.prob, 0);
+          if (!best || prob > best.prob) best = { btId, prob, tiers:t3.map((r, x) => [["梅","竹","松"][x], r, found[x]]) };
         }
         if (best) matsu.push(best);
       }
@@ -799,15 +804,15 @@ function TargetFinder({ active, model, budget, target, adoptPattern }) {
   const btName = id => BET_TYPES.find(b => b.id === id).name;
   return (
     <div style={CARD}>
-      <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:4 }}>この馬を絡めて目標を狙う</div>
+      <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:4 }}>この馬を絡めて買い目を探す</div>
       <div style={{ fontSize:12, color:"#64748b", marginBottom:10 }}>
-        絡めたい馬を選ぶと、目標払戻 ¥{fmt(target)} に届く1点買いを、的中しやすい順に出します。
+        絡めたい馬を選ぶと、松竹梅の3点買いを出します。{target > 0 && `目標払戻 ¥${fmt(target)} に届く買い方も、あわせて出します。`}
       </div>
       <select style={INP} value={must} onChange={e => setMust(e.target.value)} aria-label="絡めたい馬">
         <option value="">馬を選んでください</option>
         {active.map(h => <option key={h.num} value={h.num}>{h.num}番 {h.name}</option>)}
       </select>
-      {horse && rows.length === 0 && (
+      {horse && target > 0 && rows.length === 0 && (
         <div style={{ fontSize:12, color:"#dc2626", marginTop:10 }}>
           {budget > 0 ? `予算 ¥${fmt(budget)} で目標に届く買い目がありません。予算を増やすか、目標を下げてください。` : "候補がありません。"}
         </div>
@@ -820,7 +825,7 @@ function TargetFinder({ active, model, budget, target, adoptPattern }) {
       )}
       {matsu.length > 0 && (
         <div style={{ marginTop:14, fontSize:12, fontWeight:700, color:"#475569" }}>
-          松竹梅　予算 ¥{fmt(budget)} 以内で、梅は元返し、竹は3倍、松は目標以上
+          松竹梅　予算 ¥{fmt(budget)} 以内で、払戻が 梅:竹:松 = 1:3:9
         </div>
       )}
       {matsu.map((m, i) => (
@@ -833,7 +838,7 @@ function TargetFinder({ active, model, budget, target, adoptPattern }) {
                 {r.combo.map(h => h.num).join(BET_TYPES.find(b => b.id === m.btId).ordered ? "→" : "-")}　¥{fmt(stake)}　{r.odds}倍
               </span>
               <span style={{ fontWeight:700 }}>
-                {label === "梅" ? "元返し" : `¥${fmt(Math.floor(r.odds * stake / 10) * 10)}`}
+                {`¥${fmt(Math.floor(r.odds * stake / 10) * 10)}`}
               </span>
             </div>
           ))}
@@ -1041,7 +1046,7 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget, pat
         {!target && <StakeModeToggle stakeMode={stakeMode} setStakeMode={setStakeMode} />}
       </div>
 
-      {target > 0 && <TargetFinder active={active} model={model} budget={budget} target={target} adoptPattern={adoptPattern} />}
+      {(target > 0 || budget > 0) && <TargetFinder active={active} model={model} budget={budget} target={target} adoptPattern={adoptPattern} />}
 
       {useAutoMark && (
         <div style={{ background:"#f1f5f9", border:"1px solid #e2e8f0", borderRadius:10, padding:"10px 14px", marginBottom:12, fontSize:12, color:"#475569" }}>
