@@ -126,7 +126,7 @@ function generateCombos(betTypeId, active, partnerMarks) {
   // 1頭軸流し: ◎を軸に ○▲△× へ流す
   const axis     = active.find(h => h.mark === "◎");
   const partners = active.filter(h => ["○","▲","△","×"].includes(h.mark) && partnerMarks.has(h.mark));
-  if (!axis) throw new Error("◎（本命）の印がありません。馬入力タブで軸にする馬に ◎ をつけてください");
+  if (!axis) throw new Error("◎本命の印がありません。馬入力タブで軸にする馬に ◎ をつけてください");
   if (!partners.length) throw new Error("相手の印がありません。馬入力タブで、相手にする馬に ○▲△× をつけてください");
   if (bt.legs === 2) return partners.map(p => [axis, p]);          // 馬単は◎1着固定
   if (partners.length < 2) throw new Error("三連系は相手が2頭以上必要です");
@@ -373,7 +373,7 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHors
           </div>
         ))}
         <div style={{ marginTop:8, fontSize:11, color:"#94a3b8" }}>
-          印の意味: ◎本命（軸になる馬） ○対抗 ▲単穴 △連下 ×相手に入れる穴馬。◎○は1頭だけ、▲△×は何頭でも。入力は自動で保存されます。
+          印の意味: ◎本命で軸になる馬、○対抗 ▲単穴、△連下、×穴馬。◎○は1頭だけ、▲△×は何頭でも。入力は自動で保存されます。
         </div>
       </div>
 
@@ -465,7 +465,7 @@ function SettingTab({ betType, partnerMarks, isLegs1, previewCount, changeBetTyp
         <div style={CARD}>
           <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:10 }}>② 相手の印</div>
           <div style={{ marginBottom:8, padding:"8px 12px", background:"#eff6ff", borderRadius:8, fontSize:12, color:"#1e40af" }}>
-            ◎（本命）が軸です。相手にする印を下で選びます。{betType === "umatan" && "馬単は◎が1着です。"}
+            ◎本命が軸です。相手にする印を下で選びます。{betType === "umatan" && "馬単は◎が1着です。"}
           </div>
           <div style={{ display:"flex", gap:8, flexWrap:"wrap" }} role="group" aria-label="相手の印">
             {DEFAULT_PARTNER_MARKS.map(m => (
