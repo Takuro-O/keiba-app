@@ -575,7 +575,13 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget }) {
   const sanban = sanban_list[0];
   const yoban  = yoban_list[0];
   // 全相手（◎以外の全印馬）/ ◎○以外の印馬
-  const all_partners = [...niban_list,...sanban_list,...yoban_list,...chuui_list];
+  const marked_partners = [...niban_list,...sanban_list,...yoban_list,...chuui_list];
+  // 相手の印が4頭に満たないときは、印のない馬を単勝オッズの低い順に補う
+  const filler = honmei
+    ? active.filter(h => h.num !== honmei.num && !marked_partners.some(m => m.num === h.num) && Number(h.odds) >= 1)
+        .sort((a, b) => Number(a.odds) - Number(b.odds)).slice(0, Math.max(0, 4 - marked_partners.length))
+    : [];
+  const all_partners = [...marked_partners, ...filler];
 
 
   return (
@@ -599,6 +605,12 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget }) {
       {useAutoMark && (
         <div style={{ background:"#f1f5f9", border:"1px solid #e2e8f0", borderRadius:10, padding:"10px 14px", marginBottom:12, fontSize:12, color:"#475569" }}>
           印がないため、オッズ順の上位{[honmei,niban,sanban,yoban].filter(Boolean).length}頭を、◎○▲△として使っています。
+        </div>
+      )}
+
+      {filler.length > 0 && (
+        <div style={{ background:"#f1f5f9", border:"1px solid #e2e8f0", borderRadius:10, padding:"10px 14px", marginBottom:12, fontSize:12, color:"#475569" }}>
+          相手の印が足りない分は、単勝オッズの低い順で補っています。補った馬: {filler.map(h => `${h.num}番`).join("、")}
         </div>
       )}
 
