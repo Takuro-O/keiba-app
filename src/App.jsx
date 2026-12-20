@@ -482,9 +482,11 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
               const base = betBase(0, c, pl.btId, model);
               const est = base.oddsEst, odds = Number(base.resultOdds);
               const isOpen = openAlt && openAlt.btId === pl.btId && openAlt.j === j;
-              const alts = isOpen && pl.plan
+              // 入れ替え候補は、買い目に付く印が案と同じものだけ
+              const alts = pl.plan
                 ? tierAlternatives(pl.btId, pl.plan, pl.stakes[j], honmei, partners, active, budget, oddsOf)
-                    .filter(a => !pl.combos.some(x => nums(x, pl.btId) === nums(a.combo, pl.btId)))
+                    .filter(a => !pl.combos.some(x => nums(x, pl.btId) === nums(a.combo, pl.btId))
+                      && tierLabel(calcPayout(a.odds, pl.stakes[j]), result.total) === pl.plan)
                     .slice(0, 8)
                 : [];
               return (
@@ -496,7 +498,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                   </div>
                   <div style={{ display:"flex", alignItems:"center", fontSize:12, color:"#64748b" }}>
                     {odds > 0 ? <span>{est ? "約" : ""}{odds}倍{est ? " 目安" : ""} → 払戻 {est ? "約" : ""}¥{fmt(calcPayout(odds, pl.stakes[j]))}</span> : <span />}
-                    {pl.plan && (
+                    {alts.length > 0 && (
                       <button style={{ ...link, marginLeft:"auto" }}
                         onClick={() => setOpenAlt(isOpen ? null : { btId:pl.btId, j })} aria-expanded={isOpen}
                         aria-label={`${nums(c, pl.btId)}を入れ替える`}>
@@ -504,9 +506,8 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                       </button>
                     )}
                   </div>
-                  {isOpen && (
+                  {isOpen && alts.length > 0 && (
                     <div style={{ marginTop:6, padding:8, background:"#f8fafc", borderRadius:8 }}>
-                      {alts.length === 0 && <div style={{ fontSize:12, color:"#94a3b8" }}>入れ替えられる候補がありません。</div>}
                       <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
                         {alts.map(a => (
                           <button key={nums(a.combo, pl.btId)}
