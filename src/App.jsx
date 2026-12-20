@@ -389,9 +389,18 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
   const toggle = id => setTypes(t => t.includes(id) ? t.filter(x => x !== id) : [...t, id]);
   const maxPts = id => id === "tansho" ? 1 : id === "sanrenpuku" ? Math.min(10, Math.max(1, partners.length * (partners.length - 1) / 2))
     : id === "sanrentan" ? Math.min(12, Math.max(1, partners.length * (partners.length - 1))) : Math.max(1, partners.length);
-  const step = (id, d) => setPts(p => ({ ...p, [id]: Math.min(maxPts(id), Math.max(1, (p[id] || 1) + d)) }));
   const oddsOf = (combo, btId) => Number(betBase(0, combo, btId, model).resultOdds) || null;
   const planned = planMix(types, pts, budget, honmei, partners, active, oddsOf, tiers);
+  // 点数は、画面に出ている実際の点数を基準に増減する
+  const actualPts = id => planned?.plans.find(x => x.btId === id)?.combos.length ?? 0;
+  const step = (id, d) => setPts(p => ({ ...p, [id]: Math.min(maxPts(id), Math.max(1, actualPts(id) + d)) }));
+  // ＋で本当に1点増えるか（予算や候補の都合で増えないときは押せなくする）
+  const canInc = id => {
+    const n = actualPts(id);
+    if (n < 1 || n >= maxPts(id)) return false;
+    const r = planMix(types, { ...pts, [id]: n + 1 }, budget, honmei, partners, active, oddsOf, tiers);
+    return (r?.plans.find(x => x.btId === id)?.combos.length ?? 0) > n;
+  };
   // 入れ替えた買い目。券種の案・点数・予算・軸・相手が変わったら、その券種の入れ替えは無効にする
   const [swaps, setSwaps] = useState({});
   const [openAlt, setOpenAlt] = useState(null);   // { btId, j }
@@ -453,9 +462,9 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
               <span style={{ fontWeight:800, fontSize:14, color:"#1e293b", minWidth:52 }}>{typeName(t.id)}</span>
               {t.id !== "tansho" && (
                 <>
-                  <button style={stepBtn} onClick={() => step(t.id, -1)} aria-label={`${typeName(t.id)}の点数を減らす`}>−</button>
+                  <button style={{ ...stepBtn, opacity:actualPts(t.id) > 1 ? 1 : 0.35 }} disabled={actualPts(t.id) <= 1} onClick={() => step(t.id, -1)} aria-label={`${typeName(t.id)}の点数を減らす`}>−</button>
                   <span style={{ minWidth:28, textAlign:"center", fontWeight:700, fontSize:13 }}>{pl ? pl.combos.length : 0}点</span>
-                  <button style={stepBtn} onClick={() => step(t.id, 1)} aria-label={`${typeName(t.id)}の点数を増やす`}>＋</button>
+                  <button style={{ ...stepBtn, opacity:canInc(t.id) ? 1 : 0.35 }} disabled={!canInc(t.id)} onClick={() => step(t.id, 1)} aria-label={`${typeName(t.id)}の点数を増やす`}>＋</button>
                   <span style={{ display:"flex", gap:4, marginLeft:"auto" }} role="group" aria-label={`${typeName(t.id)}の案`}>
                     {TIER_NAMES.map(n => (
                       <button key={n} style={{ ...btn(tiers[t.id] === n, "#1e40af"), padding:"4px 10px", fontSize:12 }}
