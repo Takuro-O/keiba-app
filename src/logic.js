@@ -79,6 +79,31 @@ function candidates(btId, honmei, pool) {
   return permutations(pool.slice(0, 6), 2).map(([a, b]) => [honmei, a, b]);   // sanrentan
 }
 
+/** 相手の候補: 印のある相手を先に、残りの馬は単勝オッズの低い順 */
+export function otherHorses(honmei, partners, active) {
+  return [...partners, ...active
+    .filter(h => h.num !== honmei.num && !partners.some(p => p.num === h.num))
+    .sort((a, b) => Number(a.odds) - Number(b.odds))];
+}
+
+/** 案の条件に合う買い目の候補を、選ばれやすい順に返す（印のある相手が先） */
+export function tierAlternatives(btId, tier, stake, honmei, partners, active, budget, oddsOf) {
+  const others = otherHorses(honmei, partners, active);
+  const seen = new Set(), out = [];
+  for (const pool of [partners, others]) {
+    candidates(btId, honmei, pool).forEach(c => {
+      const k = c.map(h => h.num).join("-");
+      if (seen.has(k)) return;
+      const odds = oddsOf(c, btId);
+      if (!(odds > 0)) return;
+      const sc = tierScore(tier, odds, stake, budget);
+      if (sc === null) return;
+      seen.add(k); out.push({ combo:c, odds, sc });
+    });
+  }
+  return out.sort((a, b) => a.sc - b.sc);
+}
+
 /** 案に合う買い目を、倍率の条件を満たすものから k 点選ぶ。印のある相手を先に探し、足りなければ全馬から探す */
 function pickTier(btId, tier, k, stake, honmei, partners, others, budget, oddsOf, avoidNums) {
   for (const pool of [partners, others]) {
@@ -105,9 +130,7 @@ export function planMix(types, pts, budget, honmei, partners, active, oddsOf = n
   const tierCount = [0, 0, 0]; usable.forEach(t => tierCount[t.tier]++);
   const w = usable.map(t => TIER_WEIGHT[t.tier] / tierCount[t.tier]);
   const wsum = w.reduce((a, b) => a + b, 0);
-  const others = [...partners, ...active
-    .filter(h => h.num !== honmei.num && !partners.some(p => p.num === h.num))
-    .sort((a, b) => Number(a.odds) - Number(b.odds))];
+  const others = otherHorses(honmei, partners, active);
   const plans = [], skipped = [], usedWide = new Set();
   usable.forEach((t, i) => {
     const typeBudget = budget * w[i] / wsum;

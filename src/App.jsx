@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { parseShutuba } from "./parse.js";
 import { makeOddsModel } from "./oddsModel.js";
-import { DEFAULT_TIERS, TIER_NAMES, tierLabel, calcPayout, getMinHorses, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix } from "./logic.js";
+import { tierAlternatives, DEFAULT_TIERS, TIER_NAMES, tierLabel, calcPayout, getMinHorses, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix } from "./logic.js";
 
 /* ================================================================
    PURE HELPERS
@@ -392,7 +392,41 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
   const maxPts = id => id === "tansho" ? 1 : id === "sanrenpuku" ? Math.min(10, Math.max(1, partners.length * (partners.length - 1) / 2))
     : id === "sanrentan" ? Math.min(12, Math.max(1, partners.length * (partners.length - 1))) : Math.max(1, partners.length);
   const step = (id, d) => setPts(p => ({ ...p, [id]: Math.min(maxPts(id), Math.max(1, (p[id] || 1) + d)) }));
-  const result = planMix(types, pts, budget, honmei, partners, active, (combo, btId) => Number(betBase(0, combo, btId, model).resultOdds) || null, tiers);
+  const oddsOf = (combo, btId) => Number(betBase(0, combo, btId, model).resultOdds) || null;
+  const planned = planMix(types, pts, budget, honmei, partners, active, oddsOf, tiers);
+  // 入れ替えた買い目。券種の案・点数・予算・軸・相手が変わったら、その券種の入れ替えは無効にする
+  const [swaps, setSwaps] = useState({});
+  const [openAlt, setOpenAlt] = useState(null);   // { btId, j }
+  const sigOf = id => [tiers[id], pts[id], budget, honmei?.num, partners.map(h => h.num).join(","), types.join(",")].join("|");
+  const result = planned && {
+    ...planned,
+    plans: planned.plans.map(pl => {
+      const sw = swaps[pl.btId];
+      if (!sw || sw.sig !== sigOf(pl.btId)) return pl;
+      return { ...pl, combos: pl.combos.map((c, j) => {
+        const nums = sw.map[j];
+        if (!nums) return c;
+        const hs = nums.map(n => active.find(h => h.num === n));
+        return hs.every(Boolean) ? hs : c;
+      }) };
+    }),
+  };
+  // 条件が変わった券種の入れ替えは捨てる（戻しても復活させない）
+  useEffect(() => {
+    setSwaps(v => {
+      const keep = {};
+      Object.keys(v).forEach(id => { if (v[id].sig === sigOf(id)) keep[id] = v[id]; });
+      return Object.keys(keep).length === Object.keys(v).length ? v : keep;
+    });
+    setOpenAlt(null);
+  }, [JSON.stringify(tiers), JSON.stringify(pts), budget, honmei?.num, partners.map(h => h.num).join(","), types.join(",")]);
+  const swapTo = (btId, j, combo) => {
+    setSwaps(v => {
+      const cur = v[btId] && v[btId].sig === sigOf(btId) ? v[btId].map : {};
+      return { ...v, [btId]: { sig:sigOf(btId), map:{ ...cur, [j]:combo.map(h => h.num) } } };
+    });
+    setOpenAlt(null);
+  };
   const typeName = id => BET_TYPES.find(b => b.id === id).name;
   const sep = id => BET_TYPES.find(b => b.id === id).ordered ? "→" : "-";
   return (
@@ -436,14 +470,41 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
               {pl.combos.map((c, j) => {
                 const base = betBase(0, c, pl.btId, model);
                 const est = base.oddsEst, odds = Number(base.resultOdds);
+                const isOpen = openAlt && openAlt.btId === pl.btId && openAlt.j === j;
+                const alts = isOpen && pl.plan
+                  ? tierAlternatives(pl.btId, pl.plan, pl.stakes[j], honmei, partners, active, budget, oddsOf)
+                      .filter(a => !pl.combos.some(x => x.map(h => h.num).join("-") === a.combo.map(h => h.num).join("-")))
+                      .slice(0, 8)
+                  : [];
                 return (
                   <div key={j} style={{ marginBottom:3 }}>
-                    {c.map(h => h.num).join(sep(pl.btId))}　¥{fmt(pl.stakes[j])}
+                    <span>{c.map(h => h.num).join(sep(pl.btId))}　¥{fmt(pl.stakes[j])}</span>
                     {odds > 0 && <TierBadge payout={calcPayout(odds, pl.stakes[j])} totalStake={result.total} />}
                     {odds > 0 && (
                       <span style={{ color:"#64748b" }}>
                         　{est ? "約" : ""}{odds}倍{est ? " 目安" : ""}　払戻 {est ? "約" : ""}¥{fmt(calcPayout(odds, pl.stakes[j]))}
                       </span>
+                    )}
+                    {pl.plan && (
+                      <button style={{ marginLeft:8, border:"none", background:"none", color:"#2563eb", fontSize:12, fontWeight:700, cursor:"pointer", padding:"2px 4px" }}
+                        onClick={() => setOpenAlt(isOpen ? null : { btId:pl.btId, j })} aria-expanded={isOpen}
+                        aria-label={`${c.map(h => h.num).join(sep(pl.btId))}を入れ替える`}>
+                        {isOpen ? "閉じる" : "変更"}
+                      </button>
+                    )}
+                    {isOpen && (
+                      <div style={{ marginTop:6, padding:8, background:"#f8fafc", borderRadius:8 }}>
+                        {alts.length === 0 && <div style={{ color:"#94a3b8" }}>入れ替えられる候補がありません。</div>}
+                        <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
+                          {alts.map(a => (
+                            <button key={a.combo.map(h => h.num).join("-")}
+                              style={{ ...btn(false), padding:"6px 8px", fontSize:12, textAlign:"left" }}
+                              onClick={() => swapTo(pl.btId, j, a.combo)}>
+                              {a.combo.map(h => h.num).join(sep(pl.btId))}　約{a.odds}倍
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     )}
                   </div>
                 );
