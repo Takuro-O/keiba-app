@@ -582,33 +582,26 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget }) {
 
   return (
     <>
-      <div style={{ fontSize:13, fontWeight:700, color:"#475569", margin:"2px 4px 10px" }}>買い目づくり</div>
-
       <div style={CARD}>
-        <label htmlFor="pat-budget" style={{ fontSize:12, fontWeight:700, color:"#475569", display:"block", marginBottom:6 }}>予算</label>
-        <input id="pat-budget" style={INP} type="number" step="500" placeholder="1000"
-          value={patternBudget} onChange={e => setPatternBudget(e.target.value)} />
-        <div style={{ display:"flex", gap:4, marginTop:6, flexWrap:"wrap" }}>
-          {[1000,3000,5000,10000].map(v => (
-            <button key={v} style={{ ...btn(Number(patternBudget)===v,"#1e40af"), padding:"4px 8px", fontSize:11 }}
+        <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+          <label htmlFor="pat-budget" style={{ fontSize:13, fontWeight:700, color:"#475569" }}>予算</label>
+          <input id="pat-budget" style={{ ...INP, width:96 }} type="number" step="500" placeholder="1000"
+            value={patternBudget} onChange={e => setPatternBudget(e.target.value)} />
+          {[1000,3000,5000].map(v => (
+            <button key={v} style={{ ...btn(Number(patternBudget)===v,"#1e40af"), padding:"6px 8px", fontSize:11 }}
               onClick={() => setPatternBudget(String(v))} aria-pressed={Number(patternBudget)===v}>
               {v>=10000?`${v/10000}万`:fmt(v)}
             </button>
           ))}
         </div>
+        {(useAutoMark || filler.length > 0) && (
+          <div style={{ fontSize:11, color:"#64748b", marginTop:8 }}>
+            {useAutoMark && `印がないので、オッズ上位${[honmei,niban,sanban,yoban].filter(Boolean).length}頭を◎○▲△にしています。`}
+            {useAutoMark && filler.length > 0 && " "}
+            {filler.length > 0 && `相手の印が足りないので、${filler.map(h => `${h.num}番`).join("、")}を補いました。`}
+          </div>
+        )}
       </div>
-
-      {useAutoMark && (
-        <div style={{ background:"#f1f5f9", border:"1px solid #e2e8f0", borderRadius:10, padding:"10px 14px", marginBottom:12, fontSize:12, color:"#475569" }}>
-          印がないため、オッズ順の上位{[honmei,niban,sanban,yoban].filter(Boolean).length}頭を、◎○▲△として使っています。
-        </div>
-      )}
-
-      {filler.length > 0 && (
-        <div style={{ background:"#f1f5f9", border:"1px solid #e2e8f0", borderRadius:10, padding:"10px 14px", marginBottom:12, fontSize:12, color:"#475569" }}>
-          相手の印が足りない分は、単勝オッズの低い順で補っています。補った馬: {filler.map(h => `${h.num}番`).join("、")}
-        </div>
-      )}
 
       <MixPlanner active={active} model={model} honmei={honmei} partners={all_partners} budget={budget > 0 ? budget : 1000} adoptPattern={adoptPattern} />
     </>
