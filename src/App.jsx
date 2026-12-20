@@ -439,6 +439,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
   const stepBtn = { ...btn(false), padding:"2px 12px", fontSize:16, lineHeight:"24px" };
   const link = { border:"none", background:"none", color:"#2563eb", fontSize:12, fontWeight:700, cursor:"pointer", padding:"4px 2px" };
   const nums = (c, id) => c.map(h => h.num).join(sep(id));
+  const names = (c, id) => c.map(h => h.name || `${h.num}番`).join(BET_TYPES.find(x => x.id === id)?.ordered ? "→" : "・");
   const totalPts = result ? result.plans.reduce((a, pl) => a + pl.combos.length, 0) : 0;
   return (
     <div style={CARD}>
@@ -506,6 +507,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                     {odds > 0 && <TierBadge payout={calcPayout(odds, pl.stakes[j])} totalStake={budget} />}
                     <span style={{ marginLeft:"auto", fontWeight:700, fontSize:13 }}>¥{fmt(pl.stakes[j])}</span>
                   </div>
+                  <div style={{ fontSize:12, color:"#475569", margin:"2px 0" }}>{names(c, pl.btId)}</div>
                   <div style={{ display:"flex", alignItems:"center", fontSize:12, color:"#64748b" }}>
                     {odds > 0 ? <span>{est ? "目安" : ""}{odds}倍 → 払戻 ¥{fmt(calcPayout(odds, pl.stakes[j]))}</span> : <span />}
                     {alts.length > 0 && (
@@ -523,7 +525,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                           <button key={nums(a.combo, pl.btId)}
                             style={{ ...btn(false), padding:"6px 10px", fontSize:12 }}
                             onClick={() => swapTo(pl.btId, j, a.combo)}>
-                            {nums(a.combo, pl.btId)}　約{a.odds}倍
+                            {nums(a.combo, pl.btId)}　{names(a.combo.slice(1), pl.btId)}　約{a.odds}倍
                           </button>
                         ))}
                       </div>
