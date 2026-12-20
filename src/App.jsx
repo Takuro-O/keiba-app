@@ -13,10 +13,10 @@ const clampStake = v => Math.max(100, Math.floor(Number(v) / 100) * 100) || 100;
 /* ================================================================
    DOMAIN CONSTANTS
 ================================================================ */
-// ◎○は1頭制限 / ▲△×は複数頭OK
-const MARKS      = ["◎", "○", "▲", "△", "×"];
-const MARK_COLOR = { "◎":"#dc2626","○":"#2563eb","▲":"#059669","△":"#d97706","×":"#7c3aed" };
-const MARK_BG    = { "◎":"#fee2e2","○":"#dbeafe","▲":"#d1fae5","△":"#fef3c7","×":"#ede9fe" };
+// ◎は軸（1頭だけ）/ ○は相手に入れたい馬（何頭でも）
+const MARKS      = ["◎", "○"];
+const MARK_COLOR = { "◎":"#dc2626","○":"#2563eb" };
+const MARK_BG    = { "◎":"#fee2e2","○":"#dbeafe" };
 
 const BET_TYPES = [
   { id:"tansho",     name:"単勝",   legs:1, ordered:false },
@@ -235,7 +235,7 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHors
           </div>
         ))}
         <div style={{ marginTop:8, fontSize:11, color:"#94a3b8" }}>
-          印の意味: ◎本命で軸になる馬、○対抗 ▲単穴、△連下、×穴馬。◎○は1頭だけ、▲△×は何頭でも。入力は自動で保存されます。
+          ◎は軸にする馬で1頭だけです。○は相手に入れたい馬で、何頭でも付けられます。入力は自動で保存されます。
         </div>
       </div>
 
@@ -542,14 +542,11 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget }) {
   const hasAnyMark = active.some(h => h.mark);
   let useAutoMark = false;
 
-  // 印ごとの馬リスト（複数頭対応）
-  let honmei_list, niban_list, sanban_list, yoban_list, chuui_list;
+  // 印ごとの馬リスト
+  let honmei_list, partner_list;
   if (hasAnyMark) {
-    honmei_list = active.filter(h => h.mark==="◎");
-    niban_list  = active.filter(h => h.mark==="○");
-    sanban_list = active.filter(h => h.mark==="▲");
-    yoban_list  = active.filter(h => h.mark==="△");
-    chuui_list  = active.filter(h => h.mark==="×");
+    honmei_list  = active.filter(h => h.mark==="◎");
+    partner_list = active.filter(h => h.mark==="○");
   } else {
     const named = active.filter(h => h.name);
     if (!named.length) {
@@ -562,17 +559,12 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget }) {
     }
     useAutoMark = true;
     const sorted = [...named].sort((a,b) => (Number(a.odds)||999)-(Number(b.odds)||999));
-    honmei_list = sorted.slice(0,1); niban_list = sorted.slice(1,2);
-    sanban_list = sorted.slice(2,3); yoban_list = sorted.slice(3,4); chuui_list = [];
+    honmei_list = sorted.slice(0,1); partner_list = sorted.slice(1,4);
   }
 
   const honmei = honmei_list[0];
-  const niban  = niban_list[0];
-  const sanban = sanban_list[0];
-  const yoban  = yoban_list[0];
-  // 全相手（◎以外の全印馬）/ ◎○以外の印馬
-  const marked_partners = [...niban_list,...sanban_list,...yoban_list,...chuui_list];
-  // 相手の印が4頭に満たないときは、印のない馬を単勝オッズの低い順に補う
+  const marked_partners = partner_list;
+  // 相手が4頭に満たないときは、印のない馬を単勝オッズの低い順に補う
   const filler = honmei
     ? active.filter(h => h.num !== honmei.num && !marked_partners.some(m => m.num === h.num) && Number(h.odds) >= 1)
         .sort((a, b) => Number(a.odds) - Number(b.odds)).slice(0, Math.max(0, 4 - marked_partners.length))
@@ -596,7 +588,7 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget }) {
         </div>
         {(useAutoMark || filler.length > 0) && (
           <div style={{ fontSize:11, color:"#64748b", marginTop:8 }}>
-            {useAutoMark && `印がないので、オッズ上位${[honmei,niban,sanban,yoban].filter(Boolean).length}頭を◎○▲△にしています。`}
+            {useAutoMark && `印がないので、オッズ上位${honmei_list.length + partner_list.length}頭を◎○にしています。`}
             {useAutoMark && filler.length > 0 && " "}
             {filler.length > 0 && `相手の印が足りないので、${filler.map(h => `${h.num}番`).join("、")}を補いました。`}
           </div>
@@ -624,7 +616,7 @@ export default function KeibaApp() {
   const [raceName,      setRaceName]      = useState(SAVED?.raceName ?? "");
   const [oddsTime,      setOddsTime]      = useState(SAVED?.oddsTime ?? null);
   const [count,         setCount]         = useState(SAVED?.count ?? 8);
-  const [horses,        setHorses]        = useState(() => Array.isArray(SAVED?.horses) && SAVED.horses.length === 18 ? SAVED.horses : makeHorses());
+  const [horses,        setHorses]        = useState(() => Array.isArray(SAVED?.horses) && SAVED.horses.length === 18 ? SAVED.horses.map(h => h.mark && h.mark !== "◎" ? { ...h, mark:"○" } : h) : makeHorses());
   const [betType,       setBetType]       = useState(SAVED?.betType ?? "umaren");
   const [bets,          setBets]          = useState(SAVED?.bets ?? null);
   const [designResult,  setDesignResult]  = useState(SAVED?.designResult ?? null);
@@ -667,7 +659,6 @@ export default function KeibaApp() {
     setHorses(prev => prev.map((h, j) => {
       if (j===i) return { ...h, mark: h.mark===mark ? "" : mark };
       if (mark==="◎" && h.mark==="◎") return { ...h, mark:"" };
-      if (mark==="○" && h.mark==="○") return { ...h, mark:"" };
       return h;
     }));
     setSettingsDirty(true);

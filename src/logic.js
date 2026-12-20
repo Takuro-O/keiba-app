@@ -37,7 +37,7 @@ export const TIER_NAME   = ["的中重視", "中間", "高配当"];
 export const MIX_MAXPTS  = { tansho:1, wide:2, umaren:1, umatan:2, sanrenpuku:3, sanrentan:3 };
 
 export function mixCombos(btId, honmei, partners, pts) {
-  // ◎=軸。相手は ○▲△… の順に、券種ごとにずらして使う（同じ相手に集中させない）
+  // ◎=軸。相手は ○の馬、足りなければオッズ順の馬を、券種ごとにずらして使う（同じ相手に集中させない）
   const P = partners, k = pts[btId];
   if (btId === "tansho") return [[honmei]];
   if (btId === "wide")   return P.slice(0, k).map(x => [honmei, x]);
