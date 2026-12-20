@@ -110,7 +110,7 @@ function TierBadge({ payout, totalStake }) {
   if (!t) return null;
   return <span style={{ ...TIER_STYLE[t], fontSize:11, fontWeight:800, borderRadius:6, padding:"1px 6px", marginLeft:6 }}>{t}</span>;
 }
-const TIER_NOTE = "印は、当たったときの払戻が投資額の何倍かです。松は9倍以上、竹は2倍以上、梅は元返し以上、元割れは当たっても元が取れません。";
+const TIER_NOTE = "松は9倍以上、竹は2倍以上、梅は元返し以上、元割れは元が取れません。";
 
 function CopyBetsButton({ bets, bt }) {
   const [copied, setCopied] = useState(false);
@@ -276,7 +276,7 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
 
       {bets.length >= 8 && totalStake / bets.length <= 200 && (
         <div style={{ ...CARD, background:"#fffbeb", border:"1px solid #fcd34d", fontSize:12, color:"#92400e" }}>
-          {bets.length}点で、1点あたり平均 ¥{fmt(Math.round(totalStake / bets.length))} です。点数が多いと、的中しても外れ券の分で払戻が削られます。印を絞ることも検討してください。
+          {bets.length}点で、1点平均 ¥{fmt(Math.round(totalStake / bets.length))}です。点数が多いと払戻が削られます。
         </div>
       )}
 
@@ -308,7 +308,7 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
         <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:8 }}>買い目一覧</div>
         {hasEst && (
           <div style={{ fontSize:12, color:"#92400e", background:"#fffbeb", border:"1px solid #fcd34d", borderRadius:8, padding:"8px 10px", marginBottom:10, lineHeight:1.6 }}>
-            「目安」のオッズは、単勝からの計算値で、実際とはかなりずれます。特に三連単は大きくずれます。購入前に、実際のオッズを入れ直してください。
+            「目安」は単勝からの計算値です。三連単は特にずれるので、購入前に実際のオッズを確認してください。
           </div>
         )}
         {bets.map((bet, idx) => {
@@ -368,7 +368,7 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
           );
         })}
         <div style={{ fontSize:11, color:"#94a3b8", lineHeight:1.6 }}>
-          回収率は、その1点が当たった場合の全投資額に対する割合です。払戻は10円単位切り捨て。{TIER_NOTE}
+          回収率は、その1点が当たったときの、全投資額に対する割合です。{TIER_NOTE}
         </div>
       </div>
 
@@ -517,8 +517,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
           <div style={{ fontSize:12, color:"#475569", margin:"8px 0", fontWeight:700 }}>
             合計 {result.plans.reduce((a, pl) => a + pl.combos.length, 0)}点　¥{fmt(result.total)}
           </div>
-          <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>案の倍率に合う買い目を、印のある相手から探し、足りなければ全馬から探します。点数が予算に対して多いと、1点100円を下回らない範囲に減ります。払戻は、その1点が当たったときの金額です。「目安」のオッズは単勝からの計算値で、実際とはかなりずれます。特に三連単は大きくずれるので、購入前に実際のオッズで確認してください。</div>
-          <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>{TIER_NOTE}</div>
+          <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>「目安」は単勝からの計算値です。特に三連単は大きくずれます。</div>
           <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"10px 0", borderRadius:8 }}
             onClick={() => {
               const bets = []; let id = 0;
