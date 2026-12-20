@@ -467,6 +467,16 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
               )}
               {pl && t.id === "tansho" && <span style={{ marginLeft:"auto", fontWeight:700, fontSize:13 }}>¥{fmt(pl.stakes.reduce((a, b) => a + b, 0))}</span>}
             </div>
+            {pl && pl.plan && (() => {
+              const RANK = { "梅":1, "竹":2, "松":3 };
+              const labels = pl.combos.map((c, j) => {
+                const od = Number(betBase(0, c, pl.btId, model).resultOdds);
+                return od > 0 ? tierLabel(calcPayout(od, pl.stakes[j]), result.total) : null;
+              }).filter(l => RANK[l]);
+              if (!labels.length || Math.min(...labels.map(l => RANK[l])) <= RANK[pl.plan]) return null;
+              const low = labels.reduce((a, b) => RANK[a] <= RANK[b] ? a : b);
+              return <div style={{ fontSize:12, color:"#b45309", marginTop:6 }}>この券種に{pl.plan}はありません。{low}以上になります。</div>;
+            })()}
             {sk && <div style={{ fontSize:12, color:"#b45309", marginTop:6 }}>{sk.reason}。案を変えるか、予算を増やしてください。</div>}
             {pl && pl.combos.map((c, j) => {
               const base = betBase(0, c, pl.btId, model);
