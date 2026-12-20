@@ -108,7 +108,7 @@ function TierBadge({ payout, totalStake }) {
   if (!t) return null;
   return <span style={{ ...TIER_STYLE[t], fontSize:11, fontWeight:800, borderRadius:6, padding:"1px 6px", marginLeft:6 }}>{t}</span>;
 }
-const TIER_NOTE = "松は9倍以上、竹は2倍以上、梅は元返し以上、元割れは元が取れません。";
+const TIER_NOTE = "松は9倍以上、竹は3倍以上、梅は元返し以上、元割れは元が取れません。";
 
 function CopyBetsButton({ bets, bt }) {
   const [copied, setCopied] = useState(false);

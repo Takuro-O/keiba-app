@@ -73,16 +73,6 @@ describe("planMix 予算配分", () => {
   });
 });
 
-describe("tierLabel 松竹梅", () => {
-  it("払戻が投資額の倍率で決まる", () => {
-    expect(tierLabel(9000, 1000)).toBe("松");
-    expect(tierLabel(2000, 1000)).toBe("竹");
-    expect(tierLabel(1999, 1000)).toBe("梅");
-    expect(tierLabel(1000, 1000)).toBe("梅");
-    expect(tierLabel(999, 1000)).toBe("元割れ");
-    expect(tierLabel(null, 1000)).toBeNull();
-  });
-});
 
 describe("梅竹松の案", () => {
   const model = makeOddsModel(active);
@@ -91,19 +81,19 @@ describe("梅竹松の案", () => {
   const run = (tiers, budget = 1000) => planMix(types, { ...MIX_MAXPTS }, budget, honmei, partners, active, oddsOf, tiers);
   const multiples = (p, id) => { const pl = p.plans.find(x => x.btId === id); return pl.combos.map((c, j) => calcPayout(oddsOf(c, id), pl.stakes[j]) / 1000); };
 
-  it("梅案は、どの買い目も予算の1倍以上2倍未満。組めない券種は買い目を出さない", () => {
+  it("梅案は、どの買い目も予算の1倍以上3倍未満。組めない券種は買い目を出さない", () => {
     const p = run({ wide:"梅", umaren:"梅", sanrentan:"梅" });
     expect(p.plans.length).toBeGreaterThan(0);
-    for (const pl of p.plans) for (const m of multiples(p, pl.btId)) { expect(m).toBeGreaterThanOrEqual(1); expect(m).toBeLessThan(2); }
+    for (const pl of p.plans) for (const m of multiples(p, pl.btId)) { expect(m).toBeGreaterThanOrEqual(1); expect(m).toBeLessThan(3); }
     for (const sk of p.skipped) expect(p.plans.some(x => x.btId === sk.btId)).toBe(false);
   });
-  it("梅で組めない券種は、買い目に何も入れない", () => {
+  it("三連単は、梅だと買い目に何も入れない", () => {
     const p = run({ wide:"梅", umaren:"梅", sanrentan:"梅" });
-    expect(p.skipped.map(x => x.btId)).toEqual(expect.arrayContaining(["umaren", "sanrentan"]));
+    expect(p.skipped.map(x => x.btId)).toContain("sanrentan");
   });
-  it("竹案は、予算の2倍以上で、おおむね3倍前後", () => {
+  it("竹案は、予算の3倍以上9倍未満", () => {
     const p = run({ wide:"竹", umaren:"竹", sanrentan:"竹" });
-    for (const id of types) for (const m of multiples(p, id)) { expect(m).toBeGreaterThanOrEqual(2); expect(m).toBeLessThan(8); }
+    for (const id of types) for (const m of multiples(p, id)) { expect(m).toBeGreaterThanOrEqual(3); expect(m).toBeLessThan(9); }
   });
   it("松案は、予算の9倍以上", () => {
     const p = run({ wide:"松", umaren:"松", sanrentan:"松" });
@@ -115,7 +105,7 @@ describe("梅竹松の案", () => {
     for (const pl of p.plans) for (const s of pl.stakes) { expect(s).toBeGreaterThanOrEqual(100); expect(s % 100).toBe(0); }
   });
   it("馬連は、ワイドと同じ相手を避ける", () => {
-    const p = run({ wide:"梅", umaren:"竹", sanrentan:"松" });
+    const p = run({ wide:"梅", umaren:"梅", sanrentan:"松" });
     const w = p.plans.find(x => x.btId === "wide").combos.map(c => c[1].num);
     const u = p.plans.find(x => x.btId === "umaren").combos.map(c => c[1].num);
     expect(u.some(n => w.includes(n))).toBe(false);
@@ -129,8 +119,8 @@ describe("梅竹松の案", () => {
 describe("tierLabel 松竹梅", () => {
   it("払戻が投資額の倍率で決まる", () => {
     expect(tierLabel(9000, 1000)).toBe("松");
-    expect(tierLabel(2000, 1000)).toBe("竹");
-    expect(tierLabel(1999, 1000)).toBe("梅");
+    expect(tierLabel(3000, 1000)).toBe("竹");
+    expect(tierLabel(2999, 1000)).toBe("梅");
     expect(tierLabel(1000, 1000)).toBe("梅");
     expect(tierLabel(999, 1000)).toBe("元割れ");
     expect(tierLabel(null, 1000)).toBeNull();
