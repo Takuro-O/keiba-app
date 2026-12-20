@@ -454,7 +454,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
               {t.id !== "tansho" && (
                 <>
                   <button style={stepBtn} onClick={() => step(t.id, -1)} aria-label={`${typeName(t.id)}の点数を減らす`}>−</button>
-                  <span style={{ minWidth:28, textAlign:"center", fontWeight:700, fontSize:13 }}>{pl?.combos.length ?? Math.min(pts[t.id], maxPts(t.id))}点</span>
+                  <span style={{ minWidth:28, textAlign:"center", fontWeight:700, fontSize:13 }}>{pl ? pl.combos.length : 0}点</span>
                   <button style={stepBtn} onClick={() => step(t.id, 1)} aria-label={`${typeName(t.id)}の点数を増やす`}>＋</button>
                   <span style={{ display:"flex", gap:4, marginLeft:"auto" }} role="group" aria-label={`${typeName(t.id)}の案`}>
                     {TIER_NAMES.map(n => (
@@ -477,7 +477,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
               const low = labels.reduce((a, b) => RANK[a] <= RANK[b] ? a : b);
               return <div style={{ fontSize:12, color:"#b45309", marginTop:6 }}>この券種に{pl.plan}はありません。{low}以上になります。</div>;
             })()}
-            {sk && <div style={{ fontSize:12, color:"#b45309", marginTop:6 }}>{sk.reason}。案を変えるか、予算を増やしてください。</div>}
+            {sk && <div style={{ fontSize:12, color:"#b45309", marginTop:6 }}>{sk.reason}。{sk.reason === "予算が足りません" ? "予算を増やすか、券種を減らしてください。" : "案を変えてください。"}</div>}
             {pl && pl.combos.map((c, j) => {
               const base = betBase(0, c, pl.btId, model);
               const est = base.oddsEst, odds = Number(base.resultOdds);
