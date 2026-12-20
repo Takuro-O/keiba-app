@@ -253,7 +253,7 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
     return (
       <div style={{ ...CARD, textAlign:"center", padding:40 }}>
         <div style={{ fontSize:40, marginBottom:10 }} aria-hidden="true">🎯</div>
-        <p style={{ color:"#94a3b8", margin:0 }}>「設定」タブで買い目を生成してください</p>
+        <p style={{ color:"#94a3b8", margin:0 }}>「買い目づくり」タブで買い目を作ってください</p>
       </div>
     );
   }
