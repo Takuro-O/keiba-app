@@ -162,7 +162,7 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHors
 
   return (
     <>
-      {confirm && <ConfirmDialog message="入力した馬・買い目・設定をすべて消去します。よろしいですか？"
+      {confirm && <ConfirmDialog message="入力した馬と買い目をすべて消去します。よろしいですか？"
         onConfirm={() => { setConfirm(false); onReset(); }} onCancel={() => setConfirm(false)} />}
 
       {showImport ? (
@@ -205,7 +205,7 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHors
           </select>
         </div>
         {runners !== count && (
-          <div style={{ marginTop:8, fontSize:12, color:"#475569" }}>取消を除く出走は{runners}頭です。券種の制限は、この頭数で判定します。</div>
+          <div style={{ marginTop:8, fontSize:12, color:"#475569" }}>取消を除いて{runners}頭です。</div>
         )}
       </div>
 
@@ -238,7 +238,7 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHors
       </div>
 
       <button style={{ ...btn(false), width:"100%", padding:"10px 0", marginBottom:12, color:"#dc2626" }}
-        onClick={() => setConfirm(true)}>すべて消去してリセット</button>
+        onClick={() => setConfirm(true)}>すべて消去</button>
     </>
   );
 }
@@ -251,7 +251,7 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
     return (
       <div style={{ ...CARD, textAlign:"center", padding:40 }}>
         <div style={{ fontSize:40, marginBottom:10 }} aria-hidden="true">🎯</div>
-        <p style={{ color:"#94a3b8", margin:0 }}>「買い目づくり」タブで買い目を作ってください</p>
+        <p style={{ color:"#94a3b8", margin:0 }}>「買い目を作る」タブで買い目を作ってください</p>
       </div>
     );
   }
@@ -321,7 +321,7 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
                 {mixed && <span style={{ fontSize:11, fontWeight:700, color:"#1e40af", background:"#dbeafe", borderRadius:6, padding:"2px 6px" }}>{typeOf(bet).name}</span>}
                 {bet.combo.map((h, j) => (
                   <span key={j} style={{ display:"flex", alignItems:"center", gap:4 }}>
-                    {j > 0 && <span style={{ color:"#94a3b8", fontWeight:700 }}>{typeOf(bet).ordered ? "→" : "—"}</span>}
+                    {j > 0 && typeOf(bet).ordered && <span style={{ color:"#94a3b8", fontWeight:700 }}>→</span>}
                     <span style={{
                       padding:"4px 9px", borderRadius:6, fontSize:13, fontWeight:700, display:"flex", gap:4, alignItems:"center",
                       background:h.mark ? MARK_BG[h.mark] : "#f1f5f9",
@@ -444,6 +444,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
     <div style={CARD}>
       <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:2 }}>買う券種</div>
       <div style={{ fontSize:12, color:"#64748b", marginBottom:8 }}>予算 ¥{fmt(budget)} を券種に分けます。</div>
+      <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>案の目安は、梅が元返し以上、竹が3倍以上、松が9倍以上です。</div>
       <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginBottom:12 }} role="group" aria-label="組み合わせる券種">
         {MIX_TYPES.map(t => (
           <button key={t.id} style={{ ...btn(types.includes(t.id)), padding:"6px 10px", fontSize:12 }}
@@ -506,7 +507,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                     <span style={{ marginLeft:"auto", fontWeight:700, fontSize:13 }}>¥{fmt(pl.stakes[j])}</span>
                   </div>
                   <div style={{ display:"flex", alignItems:"center", fontSize:12, color:"#64748b" }}>
-                    {odds > 0 ? <span>{est ? "約" : ""}{odds}倍{est ? " 目安" : ""} → 払戻 {est ? "約" : ""}¥{fmt(calcPayout(odds, pl.stakes[j]))}</span> : <span />}
+                    {odds > 0 ? <span>{est ? "目安" : ""}{odds}倍 → 払戻 ¥{fmt(calcPayout(odds, pl.stakes[j]))}</span> : <span />}
                     {alts.length > 0 && (
                       <button style={{ ...link, marginLeft:"auto" }}
                         onClick={() => setOpenAlt(isOpen ? null : { btId:pl.btId, j })} aria-expanded={isOpen}
@@ -547,7 +548,6 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
             }}>
             この組み合わせにする
           </button>
-          <div style={{ fontSize:11, color:"#94a3b8", marginTop:6 }}>「目安」は単勝からの計算値です。特に三連単は大きくずれます。</div>
         </div>
       )}
     </div>
@@ -712,8 +712,8 @@ export default function KeibaApp() {
 
   const TABS = [
     { id:"input",   label:"📋 馬入力" },
-    { id:"bets",    label:`🎯 買い目${bets ? ` ${bets.length}` : ""}` },
-    { id:"ai",      label:"🛠 買い目づくり" },
+    { id:"ai",      label:"🛠 買い目を作る" },
+    { id:"bets",    label:`🎯 買い目一覧${bets ? ` ${bets.length}` : ""}` },
   ];
 
   return (
@@ -723,7 +723,7 @@ export default function KeibaApp() {
           <span style={{ fontSize:28 }} aria-hidden="true">🏇</span>
           <div>
             <div style={{ fontWeight:800, fontSize:18 }}>買い目検討アプリ</div>
-            <div style={{ fontSize:12, opacity:0.75 }}>{raceName||"レース名未入力"}</div>
+            {raceName && <div style={{ fontSize:12, opacity:0.75 }}>{raceName}</div>}
           </div>
         </div>
       </header>
@@ -750,7 +750,7 @@ export default function KeibaApp() {
               onImport={importRace} oddsTime={oddsTime}
             />
             <button style={{ ...btn(true), width:"100%", padding:"13px 0", fontSize:15, borderRadius:12 }}
-              onClick={() => setScreen("ai")}>買い目づくりへ →</button>
+              onClick={() => setScreen("ai")}>買い目を作る →</button>
           </>
         )}
         {screen==="bets" && (

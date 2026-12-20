@@ -106,14 +106,20 @@ export function tierAlternatives(btId, tier, stake, honmei, partners, active, bu
 
 /** 案に合う買い目を、倍率の条件を満たすものから k 点選ぶ。印のある相手を先に探し、足りなければ全馬から探す */
 function pickTier(btId, tier, k, stake, honmei, partners, others, budget, oddsOf, avoidNums) {
+  const score = pool => candidates(btId, honmei, pool)
+    .map(c => { const odds = oddsOf(c, btId); return odds > 0 ? { c, sc: tierScore(tier, odds, stake, budget) } : null; })
+    .filter(x => x && x.sc !== null)
+    .sort((a, b) => a.sc - b.sc);
+  // 馬連は、ワイドと同じ相手を避ける。全馬から探しても足りないときだけ重ねる
+  if (avoidNums.size) {
+    for (const pool of [partners, others]) {
+      const fresh = score(pool).filter(x => !avoidNums.has(x.c[1].num));
+      if (fresh.length >= k) return fresh.slice(0, k).map(x => x.c);
+    }
+  }
   for (const pool of [partners, others]) {
-    const scored = candidates(btId, honmei, pool)
-      .map(c => { const odds = oddsOf(c, btId); return odds > 0 ? { c, sc: tierScore(tier, odds, stake, budget) } : null; })
-      .filter(x => x && x.sc !== null)
-      .sort((a, b) => a.sc - b.sc);
-    const fresh = scored.filter(x => !avoidNums.has(x.c[1].num));
-    const ordered = btId === "umaren" ? [...fresh, ...scored.filter(x => avoidNums.has(x.c[1].num))] : scored;
-    if (ordered.length >= k) return ordered.slice(0, k).map(x => x.c);
+    const scored = score(pool);
+    if (scored.length >= k) return scored.slice(0, k).map(x => x.c);
   }
   return null;
 }
