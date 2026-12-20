@@ -355,7 +355,7 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
                   }}>
                     {payout ? (
                       <>
-                        <div>{bet.oddsEst && Number(bet.resultOdds) === bet.oddsEst.mid ? "約" : ""}¥{fmt(payout)}<TierBadge payout={payout} totalStake={totalStake} /></div>
+                        <div>{bet.oddsEst && Number(bet.resultOdds) === bet.oddsEst.mid ? "約" : ""}¥{fmt(payout)}<TierBadge payout={payout} totalStake={Math.max(totalStake, designResult?.budget || 0)} /></div>
                         <div style={{ fontSize:11, fontWeight:400 }}>{roi}%</div>
                       </>
                     ) : "—"}
@@ -480,7 +480,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
               const RANK = { "梅":1, "竹":2, "松":3 };
               const labels = pl.combos.map((c, j) => {
                 const od = Number(betBase(0, c, pl.btId, model).resultOdds);
-                return od > 0 ? tierLabel(calcPayout(od, pl.stakes[j]), result.total) : null;
+                return od > 0 ? tierLabel(calcPayout(od, pl.stakes[j]), budget) : null;
               }).filter(l => RANK[l]);
               if (!labels.length || Math.min(...labels.map(l => RANK[l])) <= RANK[pl.plan]) return null;
               const low = labels.reduce((a, b) => RANK[a] <= RANK[b] ? a : b);
@@ -495,14 +495,14 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
               const alts = pl.plan
                 ? tierAlternatives(pl.btId, pl.plan, pl.stakes[j], honmei, partners, active, budget, oddsOf)
                     .filter(a => !pl.combos.some(x => nums(x, pl.btId) === nums(a.combo, pl.btId))
-                      && tierLabel(calcPayout(a.odds, pl.stakes[j]), result.total) === pl.plan)
+                      && tierLabel(calcPayout(a.odds, pl.stakes[j]), budget) === pl.plan)
                     .slice(0, 8)
                 : [];
               return (
                 <div key={j} style={{ borderTop:"1px solid #f1f5f9", marginTop:8, paddingTop:8 }}>
                   <div style={{ display:"flex", alignItems:"center", gap:6 }}>
                     <span style={{ fontWeight:800, fontSize:15, color:"#1e293b" }}>{nums(c, pl.btId)}</span>
-                    {odds > 0 && <TierBadge payout={calcPayout(odds, pl.stakes[j])} totalStake={result.total} />}
+                    {odds > 0 && <TierBadge payout={calcPayout(odds, pl.stakes[j])} totalStake={budget} />}
                     <span style={{ marginLeft:"auto", fontWeight:700, fontSize:13 }}>¥{fmt(pl.stakes[j])}</span>
                   </div>
                   <div style={{ display:"flex", alignItems:"center", fontSize:12, color:"#64748b" }}>

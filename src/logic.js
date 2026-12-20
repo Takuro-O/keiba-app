@@ -64,10 +64,10 @@ export function mixCombos(btId, honmei, partners, pts) {
 export const TIER_NAMES = ["梅", "竹", "松"];
 export const DEFAULT_TIERS = { tansho:"梅", wide:"梅", umaren:"竹", umatan:"竹", sanrenpuku:"竹", sanrentan:"松" };
 
-// 案ごとの倍率（予算全体に対する払戻の倍数）。梅=元返し以上、竹=3倍前後、松=9倍以上
+// 案ごとの倍率（予算全体に対する払戻の倍数）。梅=元返し以上2倍未満、竹=3倍前後、松=9倍以上
 function tierScore(tier, odds, stake, budget) {
   const m = odds * stake / budget;
-  if (tier === "梅") return m >= 1 ? odds : null;               // 倍率が低い順
+  if (tier === "梅") return m >= 1 && m < 2 ? odds : null;       // 元返し以上2倍未満。倍率が低い順
   if (tier === "竹") return m >= 2 && m <= 6 ? Math.abs(m - 3) : null;   // 3倍に近い順
   return m >= 9 ? odds : null;                                  // 9倍以上のうち、当たりやすい順
 }
@@ -155,8 +155,17 @@ export function planMix(types, pts, budget, honmei, partners, active, oddsOf = n
   if (!plans.length) return null;
   // 端数（100円単位の余り）を、的中重視の券種から順に1点ずつ足す
   let left = budget - plans.reduce((a, pl) => a + pl.stakes.reduce((x, y) => x + y, 0), 0);
+  // 案の範囲を超える足し方はしない（梅の買い目が竹になってしまうため）。足せない分は使わない
   for (let guard = 0; left >= 100 && guard < 200; guard++) {
-    for (const pl of plans) for (let j = 0; j < pl.stakes.length && left >= 100; j++) { pl.stakes[j] += 100; left -= 100; }
+    let moved = false;
+    for (const pl of plans) for (let j = 0; j < pl.stakes.length && left >= 100; j++) {
+      if (pl.plan && oddsOf) {
+        const od = oddsOf(pl.combos[j], pl.btId);
+        if (!(od > 0) || tierScore(pl.plan, od, pl.stakes[j] + 100, budget) === null) continue;
+      }
+      pl.stakes[j] += 100; left -= 100; moved = true;
+    }
+    if (!moved) break;
   }
   const total = plans.reduce((a, pl) => a + pl.stakes.reduce((x, y) => x + y, 0), 0);
   return { plans, total, skipped };
