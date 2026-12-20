@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { parseShutuba } from "./parse.js";
 import { makeOddsModel } from "./oddsModel.js";
-import { tierLabel, calcPayout, getMinHorses, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix } from "./logic.js";
+import { DEFAULT_TIERS, TIER_NAMES, tierLabel, calcPayout, getMinHorses, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix } from "./logic.js";
 
 /* ================================================================
    PURE HELPERS
@@ -110,7 +110,7 @@ function TierBadge({ payout, totalStake }) {
   if (!t) return null;
   return <span style={{ ...TIER_STYLE[t], fontSize:11, fontWeight:800, borderRadius:6, padding:"1px 6px", marginLeft:6 }}>{t}</span>;
 }
-const TIER_NOTE = "印は、当たったときの払戻が投資額の何倍かです。松は9倍以上、竹は3倍以上、梅は元返し以上、元割れは当たっても元が取れません。";
+const TIER_NOTE = "印は、当たったときの払戻が投資額の何倍かです。松は9倍以上、竹は2倍以上、梅は元返し以上、元割れは当たっても元が取れません。";
 
 function CopyBetsButton({ bets, bt }) {
   const [copied, setCopied] = useState(false);
@@ -387,18 +387,19 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
 function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
   const [types, setTypes] = useState(["wide", "umaren", "sanrentan"]);
   const [pts, setPts] = useState({ ...MIX_MAXPTS });
+  const [tiers, setTiers] = useState({ ...DEFAULT_TIERS });
   const toggle = id => setTypes(t => t.includes(id) ? t.filter(x => x !== id) : [...t, id]);
   const maxPts = id => id === "tansho" ? 1 : id === "sanrenpuku" ? Math.min(10, Math.max(1, partners.length * (partners.length - 1) / 2))
     : id === "sanrentan" ? Math.min(12, Math.max(1, partners.length * (partners.length - 1))) : Math.max(1, partners.length);
   const step = (id, d) => setPts(p => ({ ...p, [id]: Math.min(maxPts(id), Math.max(1, (p[id] || 1) + d)) }));
-  const result = planMix(types, pts, budget, honmei, partners, active, (combo, btId) => Number(betBase(0, combo, btId, model).resultOdds) || null);
+  const result = planMix(types, pts, budget, honmei, partners, active, (combo, btId) => Number(betBase(0, combo, btId, model).resultOdds) || null, tiers);
   const typeName = id => BET_TYPES.find(b => b.id === id).name;
   const sep = id => BET_TYPES.find(b => b.id === id).ordered ? "→" : "-";
   return (
     <div style={CARD}>
       <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:4 }}>券種を組み合わせる</div>
       <div style={{ fontSize:12, color:"#64748b", marginBottom:10 }}>
-        予算 ¥{fmt(budget)} を、的中重視 4割、中間 3割、高配当 3割で分けます。同じ役割の券種は等分です。◎を軸に、相手は券種ごとにずらします。
+        予算 ¥{fmt(budget)} を、的中重視 4割、中間 3割、高配当 3割で、券種に分けます。券種ごとに、梅・竹・松の案を選びます。梅は当たれば予算が戻り、倍率は低め。竹は予算の3倍前後。松は9倍以上です。
       </div>
       <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginBottom:10 }} role="group" aria-label="組み合わせる券種">
         {MIX_TYPES.map(t => (
@@ -414,9 +415,16 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
           <button style={{ ...btn(false), padding:"4px 12px" }} onClick={() => step(t.id, -1)} aria-label={`${typeName(t.id)}の点数を減らす`}>−</button>
           <span style={{ minWidth:32, textAlign:"center", fontWeight:700 }}>{result?.plans.find(pl => pl.btId === t.id)?.combos.length ?? Math.min(pts[t.id], maxPts(t.id))}点</span>
           <button style={{ ...btn(false), padding:"4px 12px" }} onClick={() => step(t.id, 1)} aria-label={`${typeName(t.id)}の点数を増やす`}>＋</button>
+          <span style={{ display:"flex", gap:4, marginLeft:"auto" }} role="group" aria-label={`${typeName(t.id)}の案`}>
+            {TIER_NAMES.map(n => (
+              <button key={n} style={{ ...btn(tiers[t.id] === n, "#1e40af"), padding:"4px 10px", fontSize:12 }}
+                onClick={() => setTiers(v => ({ ...v, [t.id]: n }))} aria-pressed={tiers[t.id] === n}
+                aria-label={`${typeName(t.id)}を${n}案にする`}>{n}</button>
+            ))}
+          </span>
         </div>
       ))}
-      {!result && <div style={{ fontSize:12, color:"#94a3b8" }}>{types.length ? "当たって元が取れる買い目がありません。予算を増やすか、券種や点数を変えてください。" : "券種を選んでください。"}</div>}
+      {!result && <div style={{ fontSize:12, color:"#94a3b8" }}>{types.length ? "選んだ案で組める買い目がありません。案や予算、点数を変えてください。" : "券種を選んでください。"}</div>}
       {result && (
         <>
           {result.plans.map(pl => (
@@ -442,10 +450,13 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
               })}
             </div>
           ))}
+          {result.skipped.map(sk => (
+            <div key={sk.btId} style={{ fontSize:12, color:"#b45309", marginTop:6 }}>{typeName(sk.btId)}は、{sk.reason}。案を変えるか、予算を増やしてください。</div>
+          ))}
           <div style={{ fontSize:12, color:"#475569", margin:"8px 0", fontWeight:700 }}>
             合計 {result.plans.reduce((a, pl) => a + pl.combos.length, 0)}点　¥{fmt(result.total)}
           </div>
-          <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>当たっても元が取れない買い目は、自動で外しています。点数が予算に対して多いと、1点100円を下回らない範囲に減ります。払戻は、その1点が当たったときの金額です。「目安」のオッズは単勝からの計算値で、実際とはかなりずれます。特に三連単は大きくずれるので、購入前に実際のオッズで確認してください。</div>
+          <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>案の倍率に合う買い目を、印のある相手から探し、足りなければ全馬から探します。点数が予算に対して多いと、1点100円を下回らない範囲に減ります。払戻は、その1点が当たったときの金額です。「目安」のオッズは単勝からの計算値で、実際とはかなりずれます。特に三連単は大きくずれるので、購入前に実際のオッズで確認してください。</div>
           <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>{TIER_NOTE}</div>
           <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"10px 0", borderRadius:8 }}
             onClick={() => {

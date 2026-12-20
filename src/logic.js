@@ -61,75 +61,90 @@ export function mixCombos(btId, honmei, partners, pts) {
   return [];
 }
 
+export const TIER_NAMES = ["梅", "竹", "松"];
+export const DEFAULT_TIERS = { tansho:"梅", wide:"梅", umaren:"竹", umatan:"竹", sanrenpuku:"竹", sanrentan:"松" };
+
+// 案ごとの倍率（予算全体に対する払戻の倍数）。梅=元返し以上、竹=3倍前後、松=9倍以上
+function tierScore(tier, odds, stake, budget) {
+  const m = odds * stake / budget;
+  if (tier === "梅") return m >= 1 ? odds : null;               // 倍率が低い順
+  if (tier === "竹") return m >= 2 && m <= 6 ? Math.abs(m - 3) : null;   // 3倍に近い順
+  return m >= 9 ? odds : null;                                  // 9倍以上のうち、当たりやすい順
+}
+
+function candidates(btId, honmei, pool) {
+  if (btId === "tansho") return [[honmei]];
+  if (btId === "wide" || btId === "umaren" || btId === "umatan") return pool.map(x => [honmei, x]);
+  if (btId === "sanrenpuku") return combinations(pool.slice(0, 8), 2).map(([a, b]) => [honmei, a, b]);
+  return permutations(pool.slice(0, 6), 2).map(([a, b]) => [honmei, a, b]);   // sanrentan
+}
+
+/** 案に合う買い目を、倍率の条件を満たすものから k 点選ぶ。印のある相手を先に探し、足りなければ全馬から探す */
+function pickTier(btId, tier, k, stake, honmei, partners, others, budget, oddsOf, avoidNums) {
+  for (const pool of [partners, others]) {
+    const scored = candidates(btId, honmei, pool)
+      .map(c => { const odds = oddsOf(c, btId); return odds > 0 ? { c, sc: tierScore(tier, odds, stake, budget) } : null; })
+      .filter(x => x && x.sc !== null)
+      .sort((a, b) => a.sc - b.sc);
+    const fresh = scored.filter(x => !avoidNums.has(x.c[1].num));
+    const ordered = btId === "umaren" ? [...fresh, ...scored.filter(x => avoidNums.has(x.c[1].num))] : scored;
+    if (ordered.length >= k) return ordered.slice(0, k).map(x => x.c);
+  }
+  return null;
+}
+
 /**
- * 券種ごとの点数と予算から、買い目と賭け金を決める。
- * oddsOf(combo, btId) が渡されたら、当たっても元が取れない買い目（払戻 < 投資額）を外して作り直す。
+ * 券種ごとの点数・案（梅竹松）・予算から、買い目と賭け金を決める。
+ * oddsOf(combo, btId) が渡されたら、案ごとの倍率に合う買い目を選ぶ。なければ相手の印の順に並べる。
+ * 戻り値: { plans, total, skipped } 。組めなかった券種は skipped に入る
  */
-export function planMix(types, pts, budget, honmei, partners, active, oddsOf = null) {
+export function planMix(types, pts, budget, honmei, partners, active, oddsOf = null, tiers = DEFAULT_TIERS) {
   const usable = MIX_TYPES.filter(t => types.includes(t.id) && active.length >= getMinHorses(t.id)
     && (t.id === "tansho" || (t.id === "umaren" || t.id === "wide" || t.id === "umatan" ? partners.length >= 1 : partners.length >= 2)));
   if (!honmei || usable.length === 0) return null;
   const tierCount = [0, 0, 0]; usable.forEach(t => tierCount[t.tier]++);
   const w = usable.map(t => TIER_WEIGHT[t.tier] / tierCount[t.tier]);
   const wsum = w.reduce((a, b) => a + b, 0);
-  const key = c => c.map(h => h.num).join("-");
-  const state = usable.map((t, i) => {
+  const others = [...partners, ...active
+    .filter(h => h.num !== honmei.num && !partners.some(p => p.num === h.num))
+    .sort((a, b) => Number(a.odds) - Number(b.odds))];
+  const plans = [], skipped = [], usedWide = new Set();
+  usable.forEach((t, i) => {
     const typeBudget = budget * w[i] / wsum;
-    return {
-      t, typeBudget,
-      k: Math.min(pts[t.id], Math.floor(typeBudget / 100)),
-      cand: mixCombos(t.id, honmei, partners, { ...pts, [t.id]: 99 }),
-      excluded: new Set(),
-    };
+    const kMax = Math.min(pts[t.id], Math.floor(typeBudget / 100));
+    if (kMax < 1) { skipped.push({ btId:t.id, reason:"予算が足りません" }); return; }
+    let combos = null, tier = null;
+    if (oddsOf && t.id !== "tansho") {
+      tier = tiers[t.id] || DEFAULT_TIERS[t.id];
+      for (let k = kMax; k >= 1 && !combos; k--) {
+        const stake = Math.max(100, Math.floor(typeBudget / k / 100) * 100);
+        combos = pickTier(t.id, tier, k, stake, honmei, partners, others, budget, oddsOf, t.id === "umaren" ? usedWide : new Set());
+      }
+      if (!combos) { skipped.push({ btId:t.id, reason:`${tier}案を組めません` }); return; }
+    } else {
+      combos = mixCombos(t.id, honmei, partners, { ...pts, [t.id]: kMax });
+      if (!combos.length) return;
+    }
+    if (t.id === "wide") combos.forEach(c => usedWide.add(c[1].num));
+    const each = Math.max(100, Math.floor(typeBudget / combos.length / 100) * 100);
+    plans.push({ btId:t.id, tier:t.tier, plan:tier, typeBudget, combos, stakes:combos.map(() => each) });
   });
-
-  function build() {
-    const plans = [], usedWide = new Set();
-    for (const st of state) {
-      if (st.k < 1) continue;
-      let avail = st.cand.filter(c => !st.excluded.has(key(c)));
-      // 馬連は、ワイドで使った相手を後回しにする（同じ相手に集中させない）
-      if (st.t.id === "umaren" && usedWide.size) avail = [...avail.filter(c => !usedWide.has(c[1].num)), ...avail.filter(c => usedWide.has(c[1].num))];
-      const combos = avail.slice(0, st.k);
-      if (!combos.length) continue;
-      if (st.t.id === "wide") combos.forEach(c => usedWide.add(c[1].num));
-      const each = Math.max(100, Math.floor(st.typeBudget / combos.length / 100) * 100);
-      plans.push({ btId:st.t.id, tier:st.t.tier, typeBudget:st.typeBudget, combos, stakes:combos.map(() => each) });
-    }
-    // 端数（100円単位の余り）を、的中重視の券種から順に1点ずつ足す
-    let left = budget - plans.reduce((a, pl) => a + pl.stakes.reduce((x, y) => x + y, 0), 0);
-    for (let guard = 0; left >= 100 && guard < 200; guard++) {
-      for (const pl of plans) for (let j = 0; j < pl.stakes.length && left >= 100; j++) { pl.stakes[j] += 100; left -= 100; }
-    }
-    const total = plans.reduce((a, pl) => a + pl.stakes.reduce((x, y) => x + y, 0), 0);
-    return { plans, total };
+  if (!plans.length) return null;
+  // 端数（100円単位の余り）を、的中重視の券種から順に1点ずつ足す
+  let left = budget - plans.reduce((a, pl) => a + pl.stakes.reduce((x, y) => x + y, 0), 0);
+  for (let guard = 0; left >= 100 && guard < 200; guard++) {
+    for (const pl of plans) for (let j = 0; j < pl.stakes.length && left >= 100; j++) { pl.stakes[j] += 100; left -= 100; }
   }
-
-  let res = build();
-  for (let guard = 0; guard < 200; guard++) {
-    if (!res.plans.length) return null;
-    if (!oddsOf) return res;
-    // 払戻が投資額に最も届いていない買い目を1つ外し、作り直す
-    let worst = null;
-    for (const pl of res.plans) pl.combos.forEach((c, j) => {
-      const odds = oddsOf(c, pl.btId);
-      if (!(odds > 0)) return;
-      const ratio = calcPayout(odds, pl.stakes[j]) / res.total;
-      if (ratio < 1 && (!worst || ratio < worst.ratio)) worst = { ratio, btId:pl.btId, c };
-    });
-    if (!worst) return res;
-    state.find(st => st.t.id === worst.btId).excluded.add(key(worst.c));
-    res = build();
-  }
-  return res.plans.length ? res : null;
+  const total = plans.reduce((a, pl) => a + pl.stakes.reduce((x, y) => x + y, 0), 0);
+  return { plans, total, skipped };
 }
 
-/** 払戻が投資額の何倍かで、買い目の位置づけを返す。松9倍以上、竹3倍以上、梅1倍以上、それ未満は元割れ */
+/** 払戻が投資額の何倍かで、買い目の位置づけを返す。松9倍以上、竹2倍以上、梅1倍以上、それ未満は元割れ */
 export function tierLabel(payout, totalStake) {
   if (!(payout > 0) || !(totalStake > 0)) return null;
   const r = payout / totalStake;
   if (r >= 9) return "松";
-  if (r >= 3) return "竹";
+  if (r >= 2) return "竹";
   if (r >= 1) return "梅";
   return "元割れ";
 }
