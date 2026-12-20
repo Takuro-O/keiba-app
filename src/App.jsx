@@ -20,20 +20,18 @@ const MARK_BG    = { "◎":"#fee2e2","○":"#dbeafe" };
 
 const BET_TYPES = [
   { id:"tansho",     name:"単勝",   legs:1, ordered:false },
-  { id:"fukusho",    name:"複勝",   legs:1, ordered:false },
   { id:"umaren",     name:"馬連",   legs:2, ordered:false },
   { id:"umatan",     name:"馬単",   legs:2, ordered:true  },
   { id:"wide",       name:"ワイド", legs:2, ordered:false },
   { id:"sanrenpuku", name:"三連複", legs:3, ordered:false },
   { id:"sanrentan",  name:"三連単", legs:3, ordered:true  },
 ];
-// 生成時にオッズが分かるのは単勝のみ（馬ごとの入力オッズ）。他券種は買い目ごとに手入力する。
+// 単勝だけは、馬ごとのオッズがそのまま使える。他の券種は推定になる。
 function estimateComboOdds(combo, btId) {
   if (btId === "tansho")  return Number(combo[0]?.odds) || null;
-  if (btId === "fukusho") return Number(combo[0]?.fukuLow) || null;   // 複勝は幅の下限（保守的）
   return null;
 }
-// 買い目1点の基本情報（単勝=単勝オッズ／複勝=複勝の下限／他=単勝オッズからの推定[幅つき]）
+// 買い目1点の基本情報（単勝=単勝オッズ／他=単勝オッズからの推定）
 function betBase(id, combo, btId, model) {
   const actual = estimateComboOdds(combo, btId);
   if (actual) return { id, combo, btId, resultOdds:String(actual), oddsEst:null };
@@ -672,7 +670,7 @@ export default function KeibaApp() {
         const old = prev[i];
         // 同じ馬（または未入力だった枠）の印は引き継ぐ。取消馬の印は外す
         const keep = !h.scratched && old.mark && (!old.name || old.name === h.name);
-        next[i] = { ...next[i], name:h.name, odds:h.odds, fukuLow:h.fukuLow, fukuHigh:h.fukuHigh,
+        next[i] = { ...next[i], name:h.name, odds:h.odds,
                     scratched:h.scratched, mark:keep ? old.mark : "" };
       });
       return next;

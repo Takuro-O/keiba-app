@@ -15,11 +15,10 @@ describe("parseShutuba", () => {
   it("取消馬を scratched にする", () => {
     expect(r.horses.find(h => h.num === 2).scratched).toBe(true);
   });
-  it("馬名・単勝・複勝下限を読み取る", () => {
+  it("馬名と単勝を読み取る", () => {
     const h = r.horses.find(h => h.num === 12);
     expect(h.name).toBe("ジーネキング");
     expect(Number(h.odds)).toBe(3.6);
-    expect(Number(h.fukuLow)).toBe(1.2);
   });
   it("読み取れない文字列はエラーにする", () => {
     expect(() => parseShutuba("こんにちは")).toThrow();

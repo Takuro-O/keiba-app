@@ -39,16 +39,12 @@ function parseTokens(toks) {
     const name = toks[j];
     if (!name || isOdds(name) || isRange(name) || isNum(name) || CANCEL.test(name)) { i++; continue; }
     j++;
-    const h = { num:Number(numT), name, odds:"", fukuLow:"", fukuHigh:"", scratched:false };
+    const h = { num:Number(numT), name, odds:"", scratched:false };
     if (CANCEL.test(toks[j] ?? "")) { h.scratched = true; j++; }
     else {
       if (toks[j] && isOdds(toks[j]))        { h.odds = toNum(toks[j]); j++; }
       else if (toks[j] && /^-+$/.test(toks[j])) j++;          // オッズ未発表
-      if (toks[j] && isRange(toks[j])) {
-        const m = toNum(toks[j]).match(/(\d+\.\d+)\D+(\d+\.\d+)/);
-        if (m) { h.fukuLow = m[1]; h.fukuHigh = m[2]; }
-        j++;
-      }
+      if (toks[j] && isRange(toks[j])) j++;   // 複勝の幅は使わないので読み飛ばす
     }
     byNum.set(h.num, h);
     i = j;
