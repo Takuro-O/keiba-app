@@ -148,3 +148,30 @@ describe("元割れの買い目を外す", () => {
     expect(q.plans.reduce((a, x) => a + x.combos.length, 0)).toBe(6);
   });
 });
+
+describe("1点ずつ案を変える", () => {
+  const model = makeOddsModel(active);
+  const oddsOf = (combo, btId) => model(combo, btId)?.mid ?? null;
+  const plan = tiers => planMix(["wide"], { wide:2 }, 1000, honmei, partners, active, oddsOf, tiers);
+  it("ワイド2点を、梅と松にできる", () => {
+    const p = plan({ wide:["梅", "松"] }).plans[0];
+    expect(p.combos.length).toBe(2);
+    expect(p.slotTiers).toEqual(["梅", "松"]);
+    const m = p.combos.map((c, j) => oddsOf(c, "wide") * p.stakes[j] / 1000);
+    expect(m[0]).toBeGreaterThanOrEqual(1); expect(m[0]).toBeLessThan(3);
+    expect(m[1]).toBeGreaterThanOrEqual(9);
+  });
+  it("同じ買い目を2回選ばない", () => {
+    const p = plan({ wide:["松", "松"] }).plans[0];
+    expect(new Set(p.combos.map(c => c[1].num)).size).toBe(p.combos.length);
+  });
+  it("全点同じ案なら、文字列でも配列でも同じ結果", () => {
+    const a = plan({ wide:"梅" }).plans[0], b = plan({ wide:["梅", "梅"] }).plans[0];
+    expect(b.combos.map(c => c[1].num)).toEqual(a.combos.map(c => c[1].num));
+    expect(b.stakes).toEqual(a.stakes);
+  });
+  it("賭け金の合計は、券種の予算を超えない", () => {
+    const p = plan({ wide:["梅", "松"] });
+    expect(p.total).toBeLessThanOrEqual(1000);
+  });
+});

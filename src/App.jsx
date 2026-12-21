@@ -425,7 +425,6 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
       Object.keys(v).forEach(id => { if (v[id].sig === sigOf(id)) keep[id] = v[id]; });
       return Object.keys(keep).length === Object.keys(v).length ? v : keep;
     });
-    setOpenAlt(null);
   }, [JSON.stringify(tiers), JSON.stringify(pts), budget, honmei?.num, partners.map(h => h.num).join(","), types.join(",")]);
   const swapTo = (btId, j, combo) => {
     setSwaps(v => {
@@ -469,8 +468,8 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                   <button style={{ ...stepBtn, opacity:canInc(t.id) ? 1 : 0.35 }} disabled={!canInc(t.id)} onClick={() => step(t.id, 1)} aria-label={`${typeName(t.id)}の点数を増やす`}>＋</button>
                   <span style={{ display:"flex", gap:4, marginLeft:"auto" }} role="group" aria-label={`${typeName(t.id)}の案`}>
                     {TIER_NAMES.map(n => (
-                      <button key={n} style={{ ...btn(tiers[t.id] === n, "#1e40af"), padding:"4px 10px", fontSize:12 }}
-                        onClick={() => setTiers(v => ({ ...v, [t.id]: n }))} aria-pressed={tiers[t.id] === n}
+                      <button key={n} style={{ ...btn(pl ? pl.slotTiers.every(x => x === n) : tiers[t.id] === n, "#1e40af"), padding:"4px 10px", fontSize:12 }}
+                        onClick={() => setTiers(v => ({ ...v, [t.id]: n }))} aria-pressed={pl ? pl.slotTiers.every(x => x === n) : tiers[t.id] === n}
                         aria-label={`${typeName(t.id)}を${n}案にする`}>{n}</button>
                     ))}
                   </span>
@@ -478,26 +477,17 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
               )}
               {pl && t.id === "tansho" && <span style={{ marginLeft:"auto", fontWeight:700, fontSize:13 }}>¥{fmt(pl.stakes.reduce((a, b) => a + b, 0))}</span>}
             </div>
-            {pl && pl.plan && (() => {
-              const RANK = { "梅":1, "竹":2, "松":3 };
-              const labels = pl.combos.map((c, j) => {
-                const od = Number(betBase(0, c, pl.btId, model).resultOdds);
-                return od > 0 ? tierLabel(calcPayout(od, pl.stakes[j]), budget) : null;
-              }).filter(l => RANK[l]);
-              if (!labels.length || Math.min(...labels.map(l => RANK[l])) <= RANK[pl.plan]) return null;
-              const low = labels.reduce((a, b) => RANK[a] <= RANK[b] ? a : b);
-              return <div style={{ fontSize:12, color:"#b45309", marginTop:6 }}>この券種に{pl.plan}はありません。{low}以上になります。</div>;
-            })()}
             {sk && <div style={{ fontSize:12, color:"#b45309", marginTop:6 }}>{sk.reason}。{sk.reason === "予算が足りません" ? "予算を増やすか、券種を減らしてください。" : "案を変えてください。"}</div>}
             {pl && pl.combos.map((c, j) => {
               const base = betBase(0, c, pl.btId, model);
               const est = base.oddsEst, odds = Number(base.resultOdds);
               const isOpen = openAlt && openAlt.btId === pl.btId && openAlt.j === j;
               // 入れ替え候補は、買い目に付く印が案と同じものだけ
-              const alts = pl.plan
-                ? tierAlternatives(pl.btId, pl.plan, pl.stakes[j], honmei, partners, active, budget, oddsOf)
+              const myTier = pl.slotTiers && pl.slotTiers[j];
+              const alts = myTier
+                ? tierAlternatives(pl.btId, myTier, pl.stakes[j], honmei, partners, active, budget, oddsOf)
                     .filter(a => !pl.combos.some(x => nums(x, pl.btId) === nums(a.combo, pl.btId))
-                      && tierLabel(calcPayout(a.odds, pl.stakes[j]), budget) === pl.plan)
+                      && tierLabel(calcPayout(a.odds, pl.stakes[j]), budget) === myTier)
                     .slice(0, 8)
                 : [];
               return (
@@ -510,7 +500,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                   <div style={{ fontSize:12, color:"#475569", margin:"2px 0" }}>{names(c, pl.btId)}</div>
                   <div style={{ display:"flex", alignItems:"center", fontSize:12, color:"#64748b" }}>
                     {odds > 0 ? <span>{est ? "目安" : ""}{odds}倍 → 払戻 ¥{fmt(calcPayout(odds, pl.stakes[j]))}</span> : <span />}
-                    {alts.length > 0 && (
+                    {myTier && (
                       <button style={{ ...link, marginLeft:"auto" }}
                         onClick={() => setOpenAlt(isOpen ? null : { btId:pl.btId, j })} aria-expanded={isOpen}
                         aria-label={`${nums(c, pl.btId)}を入れ替える`}>
@@ -518,8 +508,17 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                       </button>
                     )}
                   </div>
-                  {isOpen && alts.length > 0 && (
+                  {isOpen && myTier && (
                     <div style={{ marginTop:6, padding:8, background:"#f8fafc", borderRadius:8 }}>
+                      <div style={{ display:"flex", alignItems:"center", gap:6, marginBottom:alts.length ? 8 : 0 }}>
+                        <span style={{ fontSize:12, color:"#475569" }}>この買い目の案</span>
+                        {TIER_NAMES.map(n => (
+                          <button key={n} style={{ ...btn(myTier === n, "#1e40af"), padding:"3px 10px", fontSize:12 }}
+                            aria-pressed={myTier === n} aria-label={`${j + 1}点目を${n}案にする`}
+                            onClick={() => setTiers(v => ({ ...v, [pl.btId]: pl.slotTiers.map((x, i) => i === j ? n : x) }))}>{n}</button>
+                        ))}
+                      </div>
+                      {alts.length === 0 && <div style={{ fontSize:12, color:"#94a3b8", marginTop:6 }}>この案で入れ替えられる候補はありません。</div>}
                       <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
                         {alts.map(a => (
                           <button key={nums(a.combo, pl.btId)}
