@@ -17,7 +17,7 @@ export function parseShutuba(text) {
     const merged = src.replace(/(\d)\s*[-–~〜～]\s*(\d)/g, "$1-$2");
     horses = parseTokens(merged.split(/\s+/).filter(Boolean));
   }
-  if (!horses.length) throw new Error("馬の情報を読み取れませんでした。出馬表の表をコピーして貼ってください。");
+  if (!horses.length) throw new Error("馬の情報を読み取れませんでした。人気、馬番、馬名、単勝オッズの列を含めてコピーしてください。");
   const scratched = horses.filter(h => h.scratched).length;
   return {
     horses,

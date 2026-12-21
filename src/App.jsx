@@ -149,14 +149,23 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHors
   const rows    = horses.slice(0, count);
   const runners = rows.filter(h => !h.scratched).length;
 
-  function handleImport() {
+  // コピーした内容を、貼り付けずに1タップで取り込む。読めないときは貼り付け欄にする
+  async function handleClipboard() {
+    let txt = "";
+    try { txt = await navigator.clipboard.readText(); }
+    catch { setShowImport(true); setImpMsg({ type:"error", text:"クリップボードを読めませんでした。下の欄に貼り付けてください。" }); return; }
+    if (!txt.trim()) { setShowImport(true); setImpMsg({ type:"error", text:"クリップボードが空です。ネットケイバの出馬表をコピーしてください。" }); return; }
+    handleImport(txt);
+  }
+
+  function handleImport(text = pasteTxt) {
     try {
-      const parsed = parseShutuba(pasteTxt);
+      const parsed = parseShutuba(text);
       onImport(parsed);
       setPasteTxt(""); setShowImport(false);
       setImpMsg({ type: parsed.withOdds ? "success" : "warn",
         text:`${parsed.horses.length}頭を取り込みました。出走${parsed.runners}頭${parsed.scratched ? `、取消${parsed.scratched}頭` : ""}。` +
-             (parsed.withOdds ? "" : "オッズは読み取れませんでした。") });
+             (parsed.withOdds ? (() => { const n = parsed.horses.filter(h => !h.scratched && !h.odds).length; return n ? `オッズが読めなかった馬が${n}頭います。` : ""; })() : "オッズは読み取れませんでした。") });
     } catch(e) { setImpMsg({ type:"error", text:e.message }); }
   }
 
@@ -169,15 +178,17 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHors
         <div style={{ ...CARD, border:"2px solid #2563eb" }}>
           <div style={{ fontSize:13, fontWeight:700, color:"#1e40af", marginBottom:6 }}>出馬表の取り込み</div>
           <div style={{ fontSize:12, color:"#94a3b8", marginBottom:8 }}>
-            ネットケイバの出馬表をコピーして貼り付けます。馬名とオッズ、取消馬が入ります。
+            ネットケイバで出馬表をコピーして、下のボタンを押します。貼り付けでも取り込めます。
           </div>
+          <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"12px 0", marginBottom:8 }}
+            onClick={handleClipboard}>コピーした出馬表を取り込む</button>
           <textarea aria-label="出馬表の貼り付け" value={pasteTxt} rows={3}
             onChange={e => { setPasteTxt(e.target.value); setImpMsg(null); }}
             placeholder="ここに貼り付け…"
             style={{ ...INP, resize:"vertical", fontFamily:"inherit" }} />
           <div style={{ display:"flex", gap:8, marginTop:8 }}>
             <button style={{ ...btn(true,"#2563eb"), flex:1, padding:"10px 0", opacity:pasteTxt.trim() ? 1 : 0.5 }}
-              onClick={handleImport} disabled={!pasteTxt.trim()}>取り込む</button>
+              onClick={() => handleImport()} disabled={!pasteTxt.trim()}>取り込む</button>
             {oddsTime && <button style={{ ...btn(false), padding:"10px 14px" }} onClick={() => setShowImport(false)}>閉じる</button>}
           </div>
           <Msg msg={impMsg} />
@@ -191,7 +202,7 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHors
             </div>
           </div>
           <button style={{ ...btn(true,"#2563eb"), padding:"8px 12px", fontSize:12, whiteSpace:"nowrap" }}
-            onClick={() => { setShowImport(true); setImpMsg(null); }}>貼り直す</button>
+            onClick={handleClipboard}>再取り込み</button>
         </div>
       )}
 
