@@ -15,6 +15,8 @@ describe("基本の計算", () => {
     expect(calcPayout(3.1, 200)).toBe(620);
     expect(calcPayout(2.55, 100)).toBe(250);
     expect(calcPayout(0, 100)).toBeNull();
+    expect(calcPayout(2.3, 100)).toBe(230);
+    for (let t = 10; t <= 10000; t++) expect(calcPayout(t / 10, 700)).toBe(t * 70);
   });
   it("券種ごとの最小頭数", () => {
     expect(getMinHorses("sanrentan")).toBe(4);

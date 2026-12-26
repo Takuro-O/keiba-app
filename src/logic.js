@@ -15,10 +15,11 @@ export function permutations(arr, k) {
   });
   return result;
 }
-// JRA払戻計算: 100円単位ごとに floor(odds*100/10)*10 の繰り返し = floor(odds*stake/10)*10
+// JRA払戻計算: オッズ×賭け金の、10円未満を切り捨てる
 export function calcPayout(odds, stake) {
   if (!odds || !stake || Number(odds) <= 0 || Number(stake) <= 0) return null;
-  return Math.floor(Number(odds) * Number(stake) / 10) * 10;
+  // 小数のまま掛けると 2.3*100=229.999… となり10円少なく出るので、オッズを整数にしてから掛ける
+  return Math.floor(Math.round(Number(odds) * 100) * Number(stake) / 1000) * 10;
 }
 
 // JRA規定: 馬券種ごとの最小出走頭数
@@ -89,7 +90,7 @@ export const DEFAULT_TIERS = { tansho:"梅", wide:"梅", umaren:"竹", umatan:"�
 
 // 案ごとの倍率（予算全体に対する払戻の倍数）。梅=元返し以上3倍未満、竹=3倍以上9倍未満、松=9倍以上
 function tierScore(tier, odds, stake, budget) {
-  const m = odds * stake / budget;
+  const m = calcPayout(odds, stake) / budget;
   if (tier === "梅") return m >= 1 && m < 3 ? odds : null;       // 元返し以上3倍未満。倍率が低い順
   if (tier === "竹") return m >= 3 && m < 9 ? m - 3 : null;           // 3倍以上9倍未満。3倍に近い順
   return m >= 9 ? odds : null;                                  // 9倍以上のうち、当たりやすい順
