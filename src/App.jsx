@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { buyingGuide } from "./buy.js";
+import { C, INP, CARD, OVERLAY, MSG_COLORS, btn, markBtnStyle, tabStyle, TIER_STYLE } from "./theme.js";
 import { checkBets } from "./check.js";
 import { parseShutuba } from "./parse.js";
 import { makeOddsModel } from "./oddsModel.js";
@@ -15,9 +16,6 @@ const fmt        = n => Math.floor(Number(n)).toLocaleString();
 ================================================================ */
 // ◎は軸（2頭まで）/ ○は相手に入れたい馬（何頭でも）
 const MARKS      = ["◎", "○"];
-const MARK_COLOR = { "◎":"#8a6a1f","○":"#14213d" };
-const MARK_BG    = { "◎":"#f3ead2","○":"#e7e9ef" };
-
 const BET_TYPES = [
   { id:"tansho",     name:"単勝",   legs:1, ordered:false },
   { id:"umaren",     name:"馬連",   legs:2, ordered:false },
@@ -36,42 +34,16 @@ const makeHorses = () =>
   Array.from({ length:18 }, (_, i) => ({ num:i+1, name:"", odds:"", mark:"" }));
 
 /* ================================================================
-   STATIC STYLES
-================================================================ */
-const INP  = { border:"1px solid #e6e2d8", borderRadius:6, padding:"6px 8px", fontSize:14, width:"100%", boxSizing:"border-box", background:"#fff" };
-const CARD = { background:"#fff", borderRadius:12, padding:16, marginBottom:12, boxShadow:"0 1px 4px rgba(0,0,0,.08)" };
-const OVERLAY = { position:"fixed", inset:0, background:"rgba(0,0,0,.5)", zIndex:1000, display:"flex", alignItems:"center", justifyContent:"center", padding:20 };
-const MSG_COLORS = {
-  success:{ bg:"#faf7ef", color:"#14213d", border:"#e2d8bd" },
-  warn:   { bg:"#faf9f6", color:"#4a4a50", border:"#e6e2d8" },
-  error:  { bg:"#fef2f2", color:"#dc2626", border:"#fca5a5" },
-};
-const btn = (on, color="#14213d") => ({
-  padding:"8px 14px", borderRadius:8, border:"none", cursor:"pointer", fontSize:13, fontWeight:600,
-  background:on ? color : "#e6e2d8", color:on ? "#fff" : "#4a4a50",
-});
-const markBtnStyle = (m, sel) => ({
-  padding:"5px 10px", borderRadius:6, fontWeight:700, fontSize:14, cursor:"pointer", minWidth:34, textAlign:"center",
-  border:`2px solid ${sel ? MARK_COLOR[m] : "#e6e2d8"}`,
-  background:sel ? MARK_BG[m] : "#faf9f6", color:sel ? MARK_COLOR[m] : "#c9c5bb",
-});
-const tabStyle = on => ({
-  flex:1, padding:"11px 0", border:"none", cursor:"pointer", fontSize:13, fontWeight:600, background:"transparent",
-  borderBottom:`3px solid ${on ? "#14213d" : "transparent"}`,
-  color:on ? "#14213d" : "#8f8c84",
-});
-
-/* ================================================================
    SHARED UI
 ================================================================ */
 function ConfirmDialog({ message, onConfirm, onCancel }) {
   return (
     <div style={OVERLAY} role="dialog" aria-modal="true" aria-labelledby="dlg-msg">
-      <div style={{ background:"#fff", borderRadius:16, padding:24, maxWidth:320, width:"100%", boxShadow:"0 20px 60px rgba(0,0,0,.3)" }}>
-        <p id="dlg-msg" style={{ margin:"0 0 20px", fontSize:15, color:"#1b1b1f", lineHeight:1.6 }}>{message}</p>
+      <div style={{ background:C.white, borderRadius:16, padding:24, maxWidth:320, width:"100%", boxShadow:"0 20px 60px rgba(0,0,0,.3)" }}>
+        <p id="dlg-msg" style={{ margin:"0 0 20px", fontSize:15, color:C.text, lineHeight:1.6 }}>{message}</p>
         <div style={{ display:"flex", gap:10 }}>
           <button style={{ ...btn(false), flex:1, padding:"10px 0" }} onClick={onCancel}>キャンセル</button>
-          <button style={{ ...btn(true,"#dc2626"), flex:1, padding:"10px 0" }} onClick={onConfirm} autoFocus>続ける</button>
+          <button style={{ ...btn(true,C.danger), flex:1, padding:"10px 0" }} onClick={onConfirm} autoFocus>続ける</button>
         </div>
       </div>
     </div>
@@ -86,12 +58,6 @@ function Msg({ msg }) {
   );
 }
 
-const TIER_STYLE = {
-  "松":    { color:"#ffffff", background:"#9a7b2f" },
-  "竹":    { color:"#ffffff", background:"#14213d" },
-  "梅":    { color:"#14213d", background:"#e7e9ef" },
-  "元割れ": { color:"#a12b2b", background:"#f6e7e4" },
-};
 function TierBadge({ payout, totalStake }) {
   const t = tierLabel(payout, totalStake);
   if (!t) return null;
@@ -105,7 +71,7 @@ function Checks({ bets, onApply, estimate }) {
   const found = checkBets(bets.map(forCheck));
   if (!found.length) return null;
   return (
-    <div style={{ background:"#fffbeb", border:"1px solid #fcd34d", borderRadius:8, padding:"8px 10px", marginBottom:8, fontSize:12, color:"#92400e", lineHeight:1.6, textAlign:"left" }}>
+    <div style={{ background:C.warnBg, border:`1px solid ${C.warnLine}`, borderRadius:8, padding:"8px 10px", marginBottom:8, fontSize:12, color:C.warnDark, lineHeight:1.6, textAlign:"left" }}>
       <div style={{ fontWeight:800 }}>もったいないかも</div>
       {found.map(f => {
         const add = f.fix.add;
@@ -118,20 +84,20 @@ function Checks({ bets, onApply, estimate }) {
             <div>・{f.text}</div>
             {onApply && (
               <div style={{ display:"flex", alignItems:"center", gap:8, marginTop:2 }}>
-                <span style={{ flex:1, color:"#4a4a50" }}>
+                <span style={{ flex:1, color:C.sub }}>
                   {f.how}
                   {swap && (odds && before.length
                     ? `（目安の払戻 ¥${fmt(Math.min(...before))}〜${fmt(Math.max(...before))} → ¥${fmt(calcPayout(odds, add.stake))}）`
                     : "（払戻額は変わります）")}
                 </span>
-                <button style={{ ...btn(true,"#b45309"), padding:"4px 12px", fontSize:12 }}
+                <button style={{ ...btn(true,C.warn), padding:"4px 12px", fontSize:12 }}
                   onClick={() => onApply(f.fix.remove, add && { ...add, odds:swap ? odds ?? undefined : add.odds })} aria-label={`採用する：${f.text}`}>採用する</button>
               </div>
             )}
           </div>
         );
       })}
-      {!onApply && <div style={{ color:"#4a4a50", marginTop:4 }}>保存すると、保存タブの「採用する」で直せます。</div>}
+      {!onApply && <div style={{ color:C.sub, marginTop:4 }}>保存すると、保存タブの「採用する」で直せます。</div>}
     </div>
   );
 }
@@ -150,7 +116,7 @@ function SavedSets({ saved, onApply, estimateFor, onClear, onAmount, onRemoveBet
   const [confirm, setConfirm] = useState(false);
   const [copied, setCopied] = useState(false);
   if (!saved.length) return (
-    <div style={{ ...CARD, textAlign:"center", padding:32, color:"#8f8c84", fontSize:13 }}>
+    <div style={{ ...CARD, textAlign:"center", padding:32, color:C.faint, fontSize:13 }}>
       「買い目を作る」で保存した買い目が、ここに並びます。
     </div>
   );
@@ -172,46 +138,46 @@ function SavedSets({ saved, onApply, estimateFor, onClear, onAmount, onRemoveBet
   }
   return (
     <div style={CARD}>
-      <div style={{ display:"flex", justifyContent:"space-between", fontSize:13, fontWeight:800, color:"#1b1b1f", marginBottom:8 }}>
+      <div style={{ display:"flex", justifyContent:"space-between", fontSize:13, fontWeight:800, color:C.text, marginBottom:8 }}>
         <span>保存した買い目　{all.length}点</span><span>合計 ¥{fmt(sumStake(all))}</span>
       </div>
-      <div style={{ fontSize:13, fontWeight:700, marginBottom:8, color:total - sumStake(all) < 0 ? "#dc2626" : "#4a4a50" }}>
+      <div style={{ fontSize:13, fontWeight:700, marginBottom:8, color:total - sumStake(all) < 0 ? C.danger : C.sub }}>
         合計予算 ¥{fmt(total)} ・ {total - sumStake(all) < 0 ? `¥${fmt(sumStake(all) - total)} 超えています` : `残り ¥${fmt(total - sumStake(all))}`}
       </div>
       {[...new Set(saved.map(x => x.race))].map(race =>
         <Checks key={race} bets={saved.filter(x => x.race === race).flatMap(x => x.bets)}
           onApply={(remove, add) => onApply(race, remove, add)} estimate={add => estimateFor(race, add)} />)}
-      <div style={{ background:"#faf7ef", border:"1px solid #e2d8bd", borderRadius:10, padding:"10px 12px", margin:"4px 0 8px" }}>
-        <div style={{ fontSize:13, fontWeight:800, color:"#14213d" }}>買い方</div>
+      <div style={{ background:C.cream, border:`1px solid ${C.creamLine}`, borderRadius:10, padding:"10px 12px", margin:"4px 0 8px" }}>
+        <div style={{ fontSize:13, fontWeight:800, color:C.navy }}>買い方</div>
         {races.map(race => (
           <div key={race}>
-            {races.length > 1 && <div style={{ fontSize:12, fontWeight:700, color:"#4a4a50", marginTop:8 }}>{race || "レース名なし"}</div>}
+            {races.length > 1 && <div style={{ fontSize:12, fontWeight:700, color:C.sub, marginTop:8 }}>{race || "レース名なし"}</div>}
             {guideOf(race).map((g, i) => (
               <div key={i} style={{ marginTop:8 }}>
-                <div style={{ fontSize:13, fontWeight:700, color:"#1b1b1f" }}>{nameOf(g.btId)}　{g.way}</div>
-                <div style={{ fontSize:15, fontWeight:800, color:"#1b1b1f" }}>{g.detail}</div>
-                <div style={{ fontSize:12, color:"#4a4a50" }}>{price(g)}</div>
+                <div style={{ fontSize:13, fontWeight:700, color:C.text }}>{nameOf(g.btId)}　{g.way}</div>
+                <div style={{ fontSize:15, fontWeight:800, color:C.text }}>{g.detail}</div>
+                <div style={{ fontSize:12, color:C.sub }}>{price(g)}</div>
               </div>
             ))}
           </div>
         ))}
       </div>
-      <button style={{ ...btn(true, copied ? "#14213d" : "#4a4a50"), width:"100%", padding:"12px 0", borderRadius:10, marginTop:4 }}
+      <button style={{ ...btn(true, copied ? C.navy : C.sub), width:"100%", padding:"12px 0", borderRadius:10, marginTop:4 }}
         onClick={copyAll} aria-live="polite">{copied ? "コピーしました" : "買い方をコピー"}</button>
-      <div style={{ fontSize:13, fontWeight:800, color:"#4a4a50", marginTop:14, marginBottom:4 }}>買い目の修正</div>
+      <div style={{ fontSize:13, fontWeight:800, color:C.sub, marginTop:14, marginBottom:4 }}>買い目の修正</div>
       {races.map(race => (
-        <div key={race} style={{ borderTop:"1px solid #f4f2ec", padding:"6px 0 8px" }}>
-          {races.length > 1 && <div style={{ fontSize:12, fontWeight:700, color:"#4a4a50", marginTop:4 }}>{race || "レース名なし"}</div>}
+        <div key={race} style={{ borderTop:`1px solid ${C.bg}`, padding:"6px 0 8px" }}>
+          {races.length > 1 && <div style={{ fontSize:12, fontWeight:700, color:C.sub, marginTop:4 }}>{race || "レース名なし"}</div>}
           {rowsOf(race).map(({ b, id, j }) => (
-            <div key={`${id}-${j}`} style={{ display:"flex", alignItems:"center", gap:6, fontSize:13, color:"#1b1b1f", marginTop:6 }}>
-              <span style={{ minWidth:48, color:"#6d6b66" }}>{betTypeOf(b).name}</span>
+            <div key={`${id}-${j}`} style={{ display:"flex", alignItems:"center", gap:6, fontSize:13, color:C.text, marginTop:6 }}>
+              <span style={{ minWidth:48, color:C.muted }}>{betTypeOf(b).name}</span>
               <span style={{ flex:1, fontWeight:700 }}>{betNums(b)}</span>
               <button style={{ ...btn(false), padding:"4px 11px", opacity:b.stake > 100 ? 1 : 0.35 }} disabled={b.stake <= 100}
                 onClick={() => onAmount(id, j, -100)} aria-label={`${betTypeOf(b).name}${betNums(b)}の金額を減らす`}>−</button>
               <span style={{ minWidth:52, textAlign:"center" }}>¥{fmt(b.stake)}</span>
               <button style={{ ...btn(false), padding:"4px 11px" }}
                 onClick={() => onAmount(id, j, 100)} aria-label={`${betTypeOf(b).name}${betNums(b)}の金額を増やす`}>＋</button>
-              <button style={{ ...btn(false), padding:"4px 9px", color:"#dc2626", marginLeft:6 }}
+              <button style={{ ...btn(false), padding:"4px 9px", color:C.danger, marginLeft:6 }}
                 onClick={() => onRemoveBet(id, j)} aria-label={`${betTypeOf(b).name}${betNums(b)}を削除`}>×</button>
             </div>
           ))}
@@ -220,7 +186,7 @@ function SavedSets({ saved, onApply, estimateFor, onClear, onAmount, onRemoveBet
       {total - sumStake(all) >= 100 && (
         <button style={{ ...btn(true), width:"100%", padding:"12px 0", borderRadius:10, marginTop:4 }} onClick={onNext}>軸を変えて次を作る</button>
       )}
-      <button style={{ ...btn(false), width:"100%", padding:"10px 0", borderRadius:10, marginTop:8, color:"#dc2626" }}
+      <button style={{ ...btn(false), width:"100%", padding:"10px 0", borderRadius:10, marginTop:8, color:C.danger }}
         onClick={() => setConfirm(true)}>保存をすべて削除</button>
       {confirm && <ConfirmDialog message="保存した買い目をすべて削除します。よろしいですか？"
         onConfirm={() => { setConfirm(false); onClear(); }} onCancel={() => setConfirm(false)} />}
@@ -270,19 +236,19 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setHorseField, to
         onConfirm={() => { setConfirm(false); onReset(); }} onCancel={() => setConfirm(false)} />}
 
       {showImport ? (
-        <div style={{ ...CARD, border:"2px solid #14213d" }}>
-          <div style={{ fontSize:13, fontWeight:700, color:"#14213d", marginBottom:6 }}>出馬表の取り込み</div>
-          <div style={{ fontSize:12, color:"#8f8c84", marginBottom:8 }}>
+        <div style={{ ...CARD, border:`2px solid ${C.navy}` }}>
+          <div style={{ fontSize:13, fontWeight:700, color:C.navy, marginBottom:6 }}>出馬表の取り込み</div>
+          <div style={{ fontSize:12, color:C.faint, marginBottom:8 }}>
             ネットケイバで出馬表をコピーして、下のボタンを押します。貼り付けでも取り込めます。
           </div>
-          <button style={{ ...btn(true,"#14213d"), width:"100%", padding:"12px 0", marginBottom:8 }}
+          <button style={{ ...btn(true,C.navy), width:"100%", padding:"12px 0", marginBottom:8 }}
             onClick={handleClipboard}>コピーした出馬表を取り込む</button>
           <textarea aria-label="出馬表の貼り付け" value={pasteTxt} rows={3}
             onChange={e => { setPasteTxt(e.target.value); setImpMsg(null); }}
             placeholder="ここに貼り付け…"
             style={{ ...INP, resize:"vertical", fontFamily:"inherit" }} />
           <div style={{ display:"flex", gap:8, marginTop:8 }}>
-            <button style={{ ...btn(true,"#14213d"), flex:1, padding:"10px 0", opacity:pasteTxt.trim() ? 1 : 0.5 }}
+            <button style={{ ...btn(true,C.navy), flex:1, padding:"10px 0", opacity:pasteTxt.trim() ? 1 : 0.5 }}
               onClick={() => handleImport()} disabled={!pasteTxt.trim()}>取り込む</button>
             {oddsTime && <button style={{ ...btn(false), padding:"10px 14px" }} onClick={() => setShowImport(false)}>閉じる</button>}
           </div>
@@ -290,13 +256,13 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setHorseField, to
         </div>
       ) : (
         <div style={{ ...CARD, display:"flex", alignItems:"center", gap:10, padding:"12px 14px" }}>
-          <div style={{ flex:1, fontSize:12, color:"#4a4a50", lineHeight:1.6 }}>
+          <div style={{ flex:1, fontSize:12, color:C.sub, lineHeight:1.6 }}>
             {impMsg?.type === "success" ? impMsg.text : "出馬表を取り込み済み"}
-            <div style={{ fontSize:11, color:"#8f8c84" }}>
+            <div style={{ fontSize:11, color:C.faint }}>
               オッズ取り込み: <strong>{oddsTime ? fmtTime(oddsTime) : "—"}</strong>　発走直前まで変動します
             </div>
           </div>
-          <button style={{ ...btn(true,"#14213d"), padding:"8px 12px", fontSize:12, whiteSpace:"nowrap" }}
+          <button style={{ ...btn(true,C.navy), padding:"8px 12px", fontSize:12, whiteSpace:"nowrap" }}
             onClick={handleClipboard}>再取り込み</button>
         </div>
       )}
@@ -307,20 +273,20 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setHorseField, to
             placeholder="レース名" value={raceName} onChange={e => setRaceName(e.target.value)} />
         </div>
         {rows.some(h => h.scratched) && (
-          <div style={{ marginTop:8, fontSize:12, color:"#4a4a50" }}>取消を除いて{runners}頭です。</div>
+          <div style={{ marginTop:8, fontSize:12, color:C.sub }}>取消を除いて{runners}頭です。</div>
         )}
       </div>
 
       <div style={CARD}>
         {rows.map((h, i) => (
-          <div key={h.num} style={{ padding:"8px 0", borderBottom:"1px solid #f4f2ec", opacity:h.scratched ? 0.45 : 1 }}>
+          <div key={h.num} style={{ padding:"8px 0", borderBottom:`1px solid ${C.bg}`, opacity:h.scratched ? 0.45 : 1 }}>
             <div style={{ display:"grid", gridTemplateColumns:"30px 1fr 76px", gap:8, alignItems:"center" }}>
-              <div style={{ textAlign:"center", fontWeight:800, fontSize:13, color:"#fff", background:"#14213d", borderRadius:6, padding:"6px 0" }}>{h.num}</div>
+              <div style={{ textAlign:"center", fontWeight:800, fontSize:13, color:C.white, background:C.navy, borderRadius:6, padding:"6px 0" }}>{h.num}</div>
               <input aria-label={`${h.num}番 馬名`} disabled={h.scratched}
-                style={{ ...INP, background:h.name ? "#fff" : "#faf9f6", textDecoration:h.scratched ? "line-through" : "none" }}
+                style={{ ...INP, background:h.name ? C.white : C.panel, textDecoration:h.scratched ? "line-through" : "none" }}
                 placeholder="馬名" value={h.name} onChange={e => setHorseField(i, "name", e.target.value)} />
               {h.scratched
-                ? <div style={{ textAlign:"center", fontSize:12, fontWeight:700, color:"#dc2626" }}>取消</div>
+                ? <div style={{ textAlign:"center", fontSize:12, fontWeight:700, color:C.danger }}>取消</div>
                 : <input aria-label={`${h.num}番 オッズ`} style={INP} type="number" inputMode="decimal" step="0.1" min="1"
                     placeholder="倍" value={h.odds} onChange={e => setHorseField(i, "odds", e.target.value)} />}
             </div>
@@ -334,12 +300,12 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setHorseField, to
             )}
           </div>
         ))}
-        <div style={{ marginTop:8, fontSize:11, color:"#8f8c84" }}>
+        <div style={{ marginTop:8, fontSize:11, color:C.faint }}>
           ◎は軸にする馬で、2頭まで付けられます。2頭付けると2頭軸になります。○は相手に入れたい馬で、何頭でも付けられます。入力は自動で保存されます。
         </div>
       </div>
 
-      <button style={{ ...btn(false), width:"100%", padding:"10px 0", marginBottom:12, color:"#dc2626" }}
+      <button style={{ ...btn(false), width:"100%", padding:"10px 0", marginBottom:12, color:C.danger }}
         onClick={() => setConfirm(true)}>すべて消去</button>
     </>
   );
@@ -448,8 +414,8 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
   const totalPts = result ? result.plans.reduce((a, pl) => a + pl.combos.length, 0) : 0;
   return (
     <div style={CARD}>
-      <div style={{ fontSize:13, fontWeight:700, color:"#4a4a50", marginBottom:2 }}>買う券種</div>
-      <div style={{ fontSize:12, color:"#6d6b66", marginBottom:8 }}>今回の¥{fmt(budget)}を券種に分けます。</div>
+      <div style={{ fontSize:13, fontWeight:700, color:C.sub, marginBottom:2 }}>買う券種</div>
+      <div style={{ fontSize:12, color:C.muted, marginBottom:8 }}>今回の¥{fmt(budget)}を券種に分けます。</div>
       <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginBottom:12 }} role="group" aria-label="組み合わせる券種">
         {MIX_TYPES.map(t => (
           <button key={t.id} style={{ ...btn(types.includes(t.id)), padding:"6px 10px", fontSize:12 }}
@@ -458,14 +424,14 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
           </button>
         ))}
       </div>
-      {!result && <div style={{ fontSize:12, color:"#8f8c84" }}>{types.length ? "選んだ案で組める買い目がありません。案や予算、点数を変えてください。" : "券種を選んでください。"}</div>}
+      {!result && <div style={{ fontSize:12, color:C.faint }}>{types.length ? "選んだ案で組める買い目がありません。案や予算、点数を変えてください。" : "券種を選んでください。"}</div>}
       {MIX_TYPES.filter(t => types.includes(t.id)).map(t => {
         const pl = result?.plans.find(x => x.btId === t.id);
         const sk = result?.skipped.find(x => x.btId === t.id);
         return (
-          <div key={t.id} style={{ border:"1px solid #e6e2d8", borderRadius:10, padding:10, marginBottom:8 }}>
+          <div key={t.id} style={{ border:`1px solid ${C.line}`, borderRadius:10, padding:10, marginBottom:8 }}>
             <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-              <span style={{ fontWeight:800, fontSize:14, color:"#1b1b1f", minWidth:52 }}>{typeName(t.id)}</span>
+              <span style={{ fontWeight:800, fontSize:14, color:C.text, minWidth:52 }}>{typeName(t.id)}</span>
               {t.id !== "tansho" && (
                 <>
                   <button style={{ ...stepBtn, opacity:actualPts(t.id) > 1 ? 1 : 0.35 }} disabled={actualPts(t.id) <= 1} onClick={() => step(t.id, -1)} aria-label={`${typeName(t.id)}の点数を減らす`}>−</button>
@@ -473,7 +439,7 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
                   <button style={{ ...stepBtn, opacity:canInc(t.id) ? 1 : 0.35 }} disabled={!canInc(t.id)} onClick={() => step(t.id, 1)} aria-label={`${typeName(t.id)}の点数を増やす`}>＋</button>
                   <span style={{ display:"flex", gap:4, marginLeft:"auto" }} role="group" aria-label={`${typeName(t.id)}の案`}>
                     {TIER_NAMES.map(n => (
-                      <button key={n} style={{ ...btn(tiers[t.id] === n, "#14213d"), padding:"4px 10px", fontSize:12 }}
+                      <button key={n} style={{ ...btn(tiers[t.id] === n, C.navy), padding:"4px 10px", fontSize:12 }}
                         onClick={() => { unpin(t.id); setTiers(v => ({ ...v, [t.id]: n })); }} aria-pressed={tiers[t.id] === n}
                         aria-label={`${typeName(t.id)}を${n}案にする`}>{n}</button>
                     ))}
@@ -482,7 +448,7 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
               )}
               {pl && t.id === "tansho" && <span style={{ marginLeft:"auto", fontWeight:700, fontSize:13 }}>¥{fmt(pl.stakes.reduce((a, b) => a + b, 0))}</span>}
             </div>
-            {sk && <div style={{ fontSize:12, color:"#b45309", marginTop:6 }}>{sk.reason}。{sk.reason === "予算が足りません" ? "予算を増やすか、券種を減らしてください。" : "案を変えてください。"}</div>}
+            {sk && <div style={{ fontSize:12, color:C.warn, marginTop:6 }}>{sk.reason}。{sk.reason === "予算が足りません" ? "予算を増やすか、券種を減らしてください。" : "案を変えてください。"}</div>}
             {pl && pl.combos.map((c, j) => {
               const odds = oddsOf(c, pl.btId), est = pl.btId !== "tansho";
               const isOpen = openAlt && openAlt.btId === pl.btId && openAlt.j === j;
@@ -490,24 +456,24 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
               const alts = pl.btId === "tansho" ? [] : allAlternatives(pl.btId, honmei, partners, active, oddsOf)
                 .filter(a => !pl.combos.some(x => nums(x, pl.btId) === nums(a.combo, pl.btId)));
               return (
-                <div key={j} style={{ borderTop:"1px solid #f4f2ec", marginTop:8, paddingTop:8 }}>
+                <div key={j} style={{ borderTop:`1px solid ${C.bg}`, marginTop:8, paddingTop:8 }}>
                   {/* 行をタップすると、金額と買い目の変更が開く */}
                   <button type="button" onClick={() => setOpenAlt(isOpen ? null : { btId:pl.btId, j })}
                     aria-expanded={isOpen} aria-label={`${nums(c, pl.btId)}を編集する`}
                     style={{ display:"block", width:"100%", padding:"2px 0", border:"none", background:"none", cursor:"pointer", textAlign:"left", fontFamily:"inherit", fontVariantNumeric:"tabular-nums" }}>
                     <span style={{ display:"flex", alignItems:"center", gap:6 }}>
-                      <span style={{ fontWeight:800, fontSize:15, color:"#1b1b1f" }}>{nums(c, pl.btId)}</span>
+                      <span style={{ fontWeight:800, fontSize:15, color:C.text }}>{nums(c, pl.btId)}</span>
                       {odds > 0 && <TierBadge payout={calcPayout(odds, pl.stakes[j])} totalStake={budget} />}
-                      <span style={{ marginLeft:"auto", fontWeight:700, fontSize:14, color:"#1b1b1f" }}>¥{fmt(pl.stakes[j])}</span>
-                      <span aria-hidden="true" style={{ width:14, textAlign:"right", color:"#8f8c84" }}>{isOpen ? "▴" : "▾"}</span>
+                      <span style={{ marginLeft:"auto", fontWeight:700, fontSize:14, color:C.text }}>¥{fmt(pl.stakes[j])}</span>
+                      <span aria-hidden="true" style={{ width:14, textAlign:"right", color:C.faint }}>{isOpen ? "▴" : "▾"}</span>
                     </span>
-                    <span style={{ display:"block", fontSize:12, color:"#4a4a50", margin:"2px 0" }}>{names(c, pl.btId)}</span>
-                    {odds > 0 && <span style={{ display:"block", fontSize:12, color:"#6d6b66" }}>{est ? "目安" : ""}{odds}倍 → 払戻 ¥{fmt(calcPayout(odds, pl.stakes[j]))}</span>}
+                    <span style={{ display:"block", fontSize:12, color:C.sub, margin:"2px 0" }}>{names(c, pl.btId)}</span>
+                    {odds > 0 && <span style={{ display:"block", fontSize:12, color:C.muted }}>{est ? "目安" : ""}{odds}倍 → 払戻 ¥{fmt(calcPayout(odds, pl.stakes[j]))}</span>}
                   </button>
                   {isOpen && (
-                    <div style={{ marginTop:6, padding:8, background:"#faf9f6", borderRadius:8 }}>
+                    <div style={{ marginTop:6, padding:8, background:C.panel, borderRadius:8 }}>
                       <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:alts.length ? 8 : 0 }}>
-                        <span style={{ fontSize:12, color:"#4a4a50", marginRight:"auto" }}>金額</span>
+                        <span style={{ fontSize:12, color:C.sub, marginRight:"auto" }}>金額</span>
                         <button style={{ ...stepBtn, opacity:pl.stakes[j] > 100 ? 1 : 0.35 }} disabled={pl.stakes[j] <= 100}
                           onClick={() => addAmount(pl, j, -100)} aria-label={`${nums(c, pl.btId)}の金額を減らす`}>−</button>
                         <span style={{ minWidth:54, textAlign:"center", fontWeight:700, fontSize:13 }}>¥{fmt(pl.stakes[j])}</span>
@@ -538,22 +504,22 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
           </div>
         );
       })}
-      <div style={{ fontSize:11, color:"#8f8c84", marginBottom:8 }}>梅竹松は、払戻が今回使う額の何倍かです：梅1〜3倍、竹3〜9倍、松9倍以上。「目安」のオッズは単勝からの計算値なので、購入前に実際のオッズを確認してください。</div>
+      <div style={{ fontSize:11, color:C.faint, marginBottom:8 }}>梅竹松は、払戻が今回使う額の何倍かです：梅1〜3倍、竹3〜9倍、松9倍以上。「目安」のオッズは単勝からの計算値なので、購入前に実際のオッズを確認してください。</div>
       {result && (
-        <div style={{ position:"sticky", bottom:0, background:"#fff", paddingTop:8, marginTop:4, borderTop:"1px solid #e6e2d8" }}>
-          <div style={{ display:"flex", justifyContent:"space-between", fontSize:13, fontWeight:800, color:"#1b1b1f", marginBottom:6 }}>
+        <div style={{ position:"sticky", bottom:0, background:C.white, paddingTop:8, marginTop:4, borderTop:`1px solid ${C.line}` }}>
+          <div style={{ display:"flex", justifyContent:"space-between", fontSize:13, fontWeight:800, color:C.text, marginBottom:6 }}>
             <span>合計 {totalPts}点</span><span>¥{fmt(result.total)}</span>
           </div>
           {result.total !== budget && (
-            <div style={{ fontSize:12, fontWeight:700, textAlign:"right", marginBottom:6, color:result.total > budget ? "#dc2626" : "#6d6b66" }}>
+            <div style={{ fontSize:12, fontWeight:700, textAlign:"right", marginBottom:6, color:result.total > budget ? C.danger : C.muted }}>
               {result.total > budget ? `今回使う額を ¥${fmt(result.total - budget)} 超えています` : `今回の未使用 ¥${fmt(budget - result.total)}`}
             </div>
           )}
           {result.total > remaining && (
-            <div style={{ fontSize:12, fontWeight:700, color:"#dc2626", marginBottom:6 }}>合計予算の残り ¥{fmt(remaining)} を超えます。</div>
+            <div style={{ fontSize:12, fontWeight:700, color:C.danger, marginBottom:6 }}>合計予算の残り ¥{fmt(remaining)} を超えます。</div>
           )}
           <div style={{ maxHeight:110, overflowY:"auto" }}><Checks bets={[...savedBets, ...currentBets]} /></div>
-          <button style={{ ...btn(true,"#14213d"), width:"100%", padding:"12px 0", borderRadius:8, fontSize:14 }}
+          <button style={{ ...btn(true,C.navy), width:"100%", padding:"12px 0", borderRadius:8, fontSize:14 }}
             onClick={() => onSave(currentBets, axes.map(h => h.num))}>
             保存
           </button>
@@ -581,7 +547,7 @@ function PatternTab({ active, raceName, patternBudget, setPatternBudget, runBudg
     const named = active.filter(h => h.name);
     if (!named.length) {
       return (
-        <div style={{ ...CARD, textAlign:"center", padding:32, color:"#8f8c84" }}>
+        <div style={{ ...CARD, textAlign:"center", padding:32, color:C.faint }}>
                     <div>馬入力タブで馬名を入力してください</div>
         </div>
       );
@@ -605,27 +571,27 @@ function PatternTab({ active, raceName, patternBudget, setPatternBudget, runBudg
     <>
       <div style={CARD}>
         <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
-          <label htmlFor="pat-budget" style={{ fontSize:13, fontWeight:700, color:"#4a4a50" }}>合計予算</label>
+          <label htmlFor="pat-budget" style={{ fontSize:13, fontWeight:700, color:C.sub }}>合計予算</label>
           <input id="pat-budget" style={{ ...INP, width:96 }} type="number" step="500" placeholder="1000"
             value={patternBudget} onChange={e => setPatternBudget(e.target.value)} />
           {[1000,3000,5000].map(v => (
-            <button key={v} style={{ ...btn(Number(patternBudget)===v,"#14213d"), padding:"6px 8px", fontSize:11 }}
+            <button key={v} style={{ ...btn(Number(patternBudget)===v,C.navy), padding:"6px 8px", fontSize:11 }}
               onClick={() => setPatternBudget(String(v))} aria-pressed={Number(patternBudget)===v}>
               {v>=10000?`${v/10000}万`:fmt(v)}
             </button>
           ))}
         </div>
         <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", marginTop:8 }}>
-          <label htmlFor="run-budget" style={{ fontSize:13, fontWeight:700, color:"#4a4a50" }}>今回使う額</label>
+          <label htmlFor="run-budget" style={{ fontSize:13, fontWeight:700, color:C.sub }}>今回使う額</label>
           <input id="run-budget" style={{ ...INP, width:96 }} type="number" step="100" min="100"
             value={runBudget ?? String(budget)} onChange={e => setRunBudget(e.target.value)}
             onBlur={() => { if (runBudget === "") setRunBudget(null); }} />
-          <span style={{ fontSize:12, color:remaining < 0 ? "#dc2626" : "#6d6b66" }}>
+          <span style={{ fontSize:12, color:remaining < 0 ? C.danger : C.muted }}>
             残り ¥{fmt(remaining)}{saved.length > 0 && `（保存済み ¥${fmt(total - remaining)}）`}
           </span>
         </div>
         {(useAutoMark || filler.length > 0) && (
-          <div style={{ fontSize:11, color:"#6d6b66", marginTop:8 }}>
+          <div style={{ fontSize:11, color:C.muted, marginTop:8 }}>
             {useAutoMark && `印がないので、オッズ上位${honmei_list.length + partner_list.length}頭を◎○にしています。`}
             {useAutoMark && filler.length > 0 && " "}
             {filler.length > 0 && `相手の印が足りないので、${filler.map(h => `${h.num}番`).join("、")}を補いました。`}
@@ -635,7 +601,7 @@ function PatternTab({ active, raceName, patternBudget, setPatternBudget, runBudg
 
       {budget >= 100
         ? <MixPlanner active={active} model={model} honmei={honmei} partners={all_partners} budget={budget} remaining={remaining} savedBets={saved.filter(x => x.race === raceName).flatMap(x => x.bets)} onSave={onSave} />
-        : <div style={{ ...CARD, textAlign:"center", fontSize:13, color:"#6d6b66" }}>
+        : <div style={{ ...CARD, textAlign:"center", fontSize:13, color:C.muted }}>
             {remaining < 100 ? "合計予算を使い切りました。予算を増やすか、保存を削除してください。" : "今回使う額を100円以上にしてください。"}
           </div>}
     </>
@@ -760,15 +726,15 @@ export default function KeibaApp() {
   ];
 
   return (
-    <div style={{ fontFamily:"system-ui,sans-serif", fontVariantNumeric:"tabular-nums", maxWidth:680, margin:"0 auto", padding:12, background:"#f4f2ec", minHeight:"100vh" }}>
+    <div style={{ fontFamily:"system-ui,sans-serif", fontVariantNumeric:"tabular-nums", maxWidth:680, margin:"0 auto", padding:12, background:C.bg, minHeight:"100vh" }}>
       <header>
-        <div style={{ background:"#14213d", color:"#fff", borderRadius:10, padding:"16px 20px", marginBottom:12, borderBottom:"3px solid #b08d3e" }}>
-          <div style={{ fontFamily:"Georgia,'Times New Roman',serif", fontSize:22, letterSpacing:"0.08em" }}>KAIME <span style={{ color:"#d4b466" }}>Lab</span></div>
+        <div style={{ background:C.navy, color:C.white, borderRadius:10, padding:"16px 20px", marginBottom:12, borderBottom:`3px solid ${C.gold}` }}>
+          <div style={{ fontFamily:"Georgia,'Times New Roman',serif", fontSize:22, letterSpacing:"0.08em" }}>KAIME <span style={{ color:C.goldLight }}>Lab</span></div>
           {raceName && <div style={{ fontSize:12, opacity:0.75 }}>{raceName}</div>}
         </div>
       </header>
       <nav aria-label="タブ">
-        <div style={{ display:"flex", background:"#fff", borderRadius:12, marginBottom:12, overflow:"hidden", boxShadow:"0 1px 4px rgba(0,0,0,.08)" }} role="tablist">
+        <div style={{ display:"flex", background:C.white, borderRadius:12, marginBottom:12, overflow:"hidden", boxShadow:"0 1px 4px rgba(0,0,0,.08)" }} role="tablist">
           {TABS.map(t => (
             <button key={t.id} role="tab" aria-selected={screen===t.id}
               style={{ ...tabStyle(screen===t.id), position:"relative", whiteSpace:"nowrap", fontSize:12, padding:"11px 0" }} onClick={() => setScreen(t.id)}>
