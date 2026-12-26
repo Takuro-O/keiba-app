@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
+import { buyingGuide } from "./buy.js";
 import { checkBets } from "./check.js";
 import { parseShutuba } from "./parse.js";
 import { makeOddsModel } from "./oddsModel.js";
@@ -167,10 +168,13 @@ function SavedSets({ saved, onApply, estimateFor, onClear, onAmount, onRemoveBet
   const rowsOf = race => saved.filter(x => x.race === race)
     .flatMap(x => x.bets.map((b, j) => ({ b, id:x.id, j })))
     .sort((p, q) => order(p.b.btId) - order(q.b.btId));
+  const guideOf = race => buyingGuide(rowsOf(race).map(({ b }) => forCheck(b)));
+  const nameOf = id => BET_TYPES.find(t => t.id === id).name;
+  const price = g => g.points > 1 ? `各¥${fmt(g.stake)} × ${g.points}点 = ¥${fmt(g.stake * g.points)}` : `¥${fmt(g.stake)}`;
   function copyAll() {
-    const text = races.map(race => [...(races.length > 1 ? [race || "レース名なし"] : []), ...rowsOf(race).map(({ b }) =>
-      `【${betTypeOf(b).name}】 ${betNums(b)}  ¥${Number(b.stake).toLocaleString()}`)].join("\n")).join("\n\n")
-      + `\n\n合計: ${all.length}点  ¥${sumStake(all).toLocaleString()}`;
+    const text = races.map(race => [...(races.length > 1 ? [race || "レース名なし"] : []), ...guideOf(race).map(g =>
+      `【${nameOf(g.btId)} ${g.way}】 ${g.detail}  ${price(g)}`)].join("\n")).join("\n\n")
+      + `\n\n合計 ¥${sumStake(all).toLocaleString()}`;
     navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); });
   }
   return (
@@ -205,8 +209,23 @@ function SavedSets({ saved, onApply, estimateFor, onClear, onAmount, onRemoveBet
           ))}
         </div>
       ))}
+      <div style={{ background:"#eff6ff", border:"1px solid #bfdbfe", borderRadius:10, padding:"10px 12px", margin:"4px 0 8px" }}>
+        <div style={{ fontSize:13, fontWeight:800, color:"#1e40af" }}>買い方</div>
+        {races.map(race => (
+          <div key={race}>
+            {races.length > 1 && <div style={{ fontSize:12, fontWeight:700, color:"#475569", marginTop:8 }}>{race || "レース名なし"}</div>}
+            {guideOf(race).map((g, i) => (
+              <div key={i} style={{ marginTop:8 }}>
+                <div style={{ fontSize:13, fontWeight:700, color:"#1e293b" }}>{nameOf(g.btId)}　{g.way}</div>
+                <div style={{ fontSize:15, fontWeight:800, color:"#1e293b" }}>{g.detail}</div>
+                <div style={{ fontSize:12, color:"#475569" }}>{price(g)}</div>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
       <button style={{ ...btn(true, copied ? "#2563eb" : "#475569"), width:"100%", padding:"12px 0", borderRadius:10, marginTop:4 }}
-        onClick={copyAll} aria-live="polite">{copied ? "コピーしました" : "保存した分をまとめてコピー"}</button>
+        onClick={copyAll} aria-live="polite">{copied ? "コピーしました" : "買い方をコピー"}</button>
       <button style={{ ...btn(false), width:"100%", padding:"10px 0", borderRadius:10, marginTop:8, color:"#dc2626" }}
         onClick={() => setConfirm(true)}>保存をすべて削除</button>
       {confirm && <ConfirmDialog message="保存した買い目をすべて削除します。よろしいですか？"
