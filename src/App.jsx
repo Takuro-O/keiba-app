@@ -504,7 +504,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                 ? tierAlternatives(pl.btId, myTier, pl.stakes[j], honmei, partners, active, budget, oddsOf)
                     .filter(a => !pl.combos.some(x => nums(x, pl.btId) === nums(a.combo, pl.btId))
                       && tierLabel(calcPayout(a.odds, pl.stakes[j]), budget) === myTier)
-                    .slice(0, 8)
+                    .slice(0, 30)
                 : [];
               return (
                 <div key={j} style={{ borderTop:"1px solid #f1f5f9", marginTop:8, paddingTop:8 }}>
@@ -535,15 +535,23 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                         ))}
                       </div>
                       {alts.length === 0 && <div style={{ fontSize:12, color:"#94a3b8", marginTop:6 }}>この案で入れ替えられる候補はありません。</div>}
-                      <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
-                        {alts.map(a => (
-                          <button key={nums(a.combo, pl.btId)}
-                            style={{ ...btn(false), padding:"6px 10px", fontSize:12 }}
-                            onClick={() => swapTo(pl.btId, j, a.combo)}>
-                            {nums(a.combo, pl.btId)}　{names(a.combo.filter(h => !axes.some(x => x.num === h.num)).length ? a.combo.filter(h => !axes.some(x => x.num === h.num)) : a.combo, pl.btId)}　約{a.odds}倍
-                          </button>
-                        ))}
-                      </div>
+                      {alts.length > 0 && (
+                        <select value="" aria-label={`${j + 1}点目の買い目を選ぶ`} style={{ ...INP, padding:"9px 8px" }}
+                          onChange={e => {
+                            const a = alts.find(x => nums(x.combo, pl.btId) === e.target.value);
+                            if (a) swapTo(pl.btId, j, a.combo);
+                          }}>
+                          <option value="" disabled>買い目を選ぶ（{alts.length}件）</option>
+                          {alts.map(a => {
+                            const rest = a.combo.filter(h => !axes.some(x => x.num === h.num));
+                            return (
+                              <option key={nums(a.combo, pl.btId)} value={nums(a.combo, pl.btId)}>
+                                {nums(a.combo, pl.btId)}　約{a.odds}倍　{names(rest.length ? rest : a.combo, pl.btId)}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      )}
                     </div>
                   )}
                 </div>
