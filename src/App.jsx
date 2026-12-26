@@ -178,12 +178,27 @@ function SavedSets({ saved, onApply, estimateFor, onClear, onAmount, onRemoveBet
       <div style={{ fontSize:13, fontWeight:700, marginBottom:8, color:total - sumStake(all) < 0 ? "#dc2626" : "#4a4a50" }}>
         合計予算 ¥{fmt(total)} ・ {total - sumStake(all) < 0 ? `¥${fmt(sumStake(all) - total)} 超えています` : `残り ¥${fmt(total - sumStake(all))}`}
       </div>
-      {total - sumStake(all) >= 100 && (
-        <button style={{ ...btn(true), width:"100%", padding:"12px 0", borderRadius:10, marginBottom:10 }} onClick={onNext}>軸を変えて次を作る</button>
-      )}
       {[...new Set(saved.map(x => x.race))].map(race =>
         <Checks key={race} bets={saved.filter(x => x.race === race).flatMap(x => x.bets)}
           onApply={(remove, add) => onApply(race, remove, add)} estimate={add => estimateFor(race, add)} />)}
+      <div style={{ background:"#faf7ef", border:"1px solid #e2d8bd", borderRadius:10, padding:"10px 12px", margin:"4px 0 8px" }}>
+        <div style={{ fontSize:13, fontWeight:800, color:"#14213d" }}>買い方</div>
+        {races.map(race => (
+          <div key={race}>
+            {races.length > 1 && <div style={{ fontSize:12, fontWeight:700, color:"#4a4a50", marginTop:8 }}>{race || "レース名なし"}</div>}
+            {guideOf(race).map((g, i) => (
+              <div key={i} style={{ marginTop:8 }}>
+                <div style={{ fontSize:13, fontWeight:700, color:"#1b1b1f" }}>{nameOf(g.btId)}　{g.way}</div>
+                <div style={{ fontSize:15, fontWeight:800, color:"#1b1b1f" }}>{g.detail}</div>
+                <div style={{ fontSize:12, color:"#4a4a50" }}>{price(g)}</div>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <button style={{ ...btn(true, copied ? "#14213d" : "#4a4a50"), width:"100%", padding:"12px 0", borderRadius:10, marginTop:4 }}
+        onClick={copyAll} aria-live="polite">{copied ? "コピーしました" : "買い方をコピー"}</button>
+      <div style={{ fontSize:13, fontWeight:800, color:"#4a4a50", marginTop:14, marginBottom:4 }}>買い目の修正</div>
       {races.map(race => (
         <div key={race} style={{ borderTop:"1px solid #f4f2ec", padding:"6px 0 8px" }}>
           {races.length > 1 && <div style={{ fontSize:12, fontWeight:700, color:"#4a4a50", marginTop:4 }}>{race || "レース名なし"}</div>}
@@ -202,23 +217,9 @@ function SavedSets({ saved, onApply, estimateFor, onClear, onAmount, onRemoveBet
           ))}
         </div>
       ))}
-      <div style={{ background:"#faf7ef", border:"1px solid #e2d8bd", borderRadius:10, padding:"10px 12px", margin:"4px 0 8px" }}>
-        <div style={{ fontSize:13, fontWeight:800, color:"#14213d" }}>買い方</div>
-        {races.map(race => (
-          <div key={race}>
-            {races.length > 1 && <div style={{ fontSize:12, fontWeight:700, color:"#4a4a50", marginTop:8 }}>{race || "レース名なし"}</div>}
-            {guideOf(race).map((g, i) => (
-              <div key={i} style={{ marginTop:8 }}>
-                <div style={{ fontSize:13, fontWeight:700, color:"#1b1b1f" }}>{nameOf(g.btId)}　{g.way}</div>
-                <div style={{ fontSize:15, fontWeight:800, color:"#1b1b1f" }}>{g.detail}</div>
-                <div style={{ fontSize:12, color:"#4a4a50" }}>{price(g)}</div>
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
-      <button style={{ ...btn(true, copied ? "#14213d" : "#4a4a50"), width:"100%", padding:"12px 0", borderRadius:10, marginTop:4 }}
-        onClick={copyAll} aria-live="polite">{copied ? "コピーしました" : "買い方をコピー"}</button>
+      {total - sumStake(all) >= 100 && (
+        <button style={{ ...btn(true), width:"100%", padding:"12px 0", borderRadius:10, marginTop:4 }} onClick={onNext}>軸を変えて次を作る</button>
+      )}
       <button style={{ ...btn(false), width:"100%", padding:"10px 0", borderRadius:10, marginTop:8, color:"#dc2626" }}
         onClick={() => setConfirm(true)}>保存をすべて削除</button>
       {confirm && <ConfirmDialog message="保存した買い目をすべて削除します。よろしいですか？"
@@ -449,7 +450,6 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
     <div style={CARD}>
       <div style={{ fontSize:13, fontWeight:700, color:"#4a4a50", marginBottom:2 }}>買う券種</div>
       <div style={{ fontSize:12, color:"#6d6b66", marginBottom:8 }}>今回の¥{fmt(budget)}を券種に分けます。</div>
-      <div style={{ fontSize:11, color:"#8f8c84", marginBottom:8 }}>梅竹松は、払戻が今回使う額の何倍かです：梅1〜3倍、竹3〜9倍、松9倍以上。「目安」のオッズは単勝からの計算値なので、購入前に実際のオッズを確認してください。</div>
       <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginBottom:12 }} role="group" aria-label="組み合わせる券種">
         {MIX_TYPES.map(t => (
           <button key={t.id} style={{ ...btn(types.includes(t.id)), padding:"6px 10px", fontSize:12 }}
@@ -538,6 +538,7 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
           </div>
         );
       })}
+      <div style={{ fontSize:11, color:"#8f8c84", marginBottom:8 }}>梅竹松は、払戻が今回使う額の何倍かです：梅1〜3倍、竹3〜9倍、松9倍以上。「目安」のオッズは単勝からの計算値なので、購入前に実際のオッズを確認してください。</div>
       {result && (
         <div style={{ position:"sticky", bottom:0, background:"#fff", paddingTop:8, marginTop:4, borderTop:"1px solid #e6e2d8" }}>
           <div style={{ display:"flex", justifyContent:"space-between", fontSize:13, fontWeight:800, color:"#1b1b1f", marginBottom:6 }}>
