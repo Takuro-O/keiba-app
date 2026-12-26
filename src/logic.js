@@ -114,22 +114,19 @@ export function otherHorses(honmei, partners, active) {
     .sort((a, b) => Number(a.odds) - Number(b.odds))];
 }
 
-/** 案の条件に合う買い目の候補を、選ばれやすい順に返す（印のある相手が先） */
-export function tierAlternatives(btId, tier, stake, honmei, partners, active, budget, oddsOf) {
-  const others = otherHorses(honmei, partners, active);
+/** 入れ替えの候補。案に関係なく、オッズの低い順に返す */
+export function allAlternatives(btId, honmei, partners, active, oddsOf) {
   const seen = new Set(), out = [];
-  for (const pool of [partners, others]) {
-    candidates(btId, honmei, pool).forEach(c => {
-      const k = c.map(h => h.num).join("-");
-      if (seen.has(k)) return;
-      const odds = oddsOf(c, btId);
-      if (!(odds > 0)) return;
-      const sc = tierScore(tier, odds, stake, budget);
-      if (sc === null) return;
-      seen.add(k); out.push({ combo:c, odds, sc });
+  for (const pool of [partners, otherHorses(honmei, partners, active)]) {
+    candidates(btId, honmei, pool).forEach(combo => {
+      const key = combo.map(h => h.num).join("-");
+      if (seen.has(key)) return;
+      seen.add(key);
+      const odds = oddsOf(combo, btId);
+      if (odds > 0) out.push({ combo, odds });
     });
   }
-  return out.sort((a, b) => a.sc - b.sc);
+  return out.sort((a, b) => a.odds - b.odds);
 }
 
 /** 案の指定は、全点同じ案の文字列か、1点ずつの配列。j 点目の案を返す */

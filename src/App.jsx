@@ -1,14 +1,12 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { parseShutuba } from "./parse.js";
 import { makeOddsModel } from "./oddsModel.js";
-import { tierAlternatives, DEFAULT_TIERS, TIER_NAMES, tierLabel, calcPayout, getMinHorses, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix, toAxes } from "./logic.js";
+import { allAlternatives, DEFAULT_TIERS, TIER_NAMES, tierLabel, calcPayout, getMinHorses, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix, toAxes } from "./logic.js";
 
 /* ================================================================
    PURE HELPERS
 ================================================================ */
-const roundUp100 = n => Math.ceil(n / 100) * 100;
 const fmt        = n => Math.floor(Number(n)).toLocaleString();
-const clampStake = v => Math.max(100, Math.floor(Number(v) / 100) * 100) || 100;
 
 /* ================================================================
    DOMAIN CONSTANTS
@@ -38,7 +36,6 @@ function betBase(id, combo, btId, model) {
   const est = model ? model(combo, btId) : null;
   return { id, combo, btId, resultOdds: est ? String(est.mid) : "", oddsEst: est };
 }
-const comboOdds = (combo, btId, model) => Number(betBase(0, combo, btId, model).resultOdds) || null;
 
 const makeHorses = () =>
   Array.from({ length:18 }, (_, i) => ({ num:i+1, name:"", odds:"", mark:"" }));
@@ -94,9 +91,6 @@ function Msg({ msg }) {
   );
 }
 
-/* ================================================================
-   CopyBetsButton — 買い目をクリップボードにコピー
-================================================================ */
 const TIER_STYLE = {
   "松":    { color:"#b91c1c", background:"#fee2e2" },
   "竹":    { color:"#15803d", background:"#dcfce7" },
@@ -108,28 +102,58 @@ function TierBadge({ payout, totalStake }) {
   if (!t) return null;
   return <span style={{ ...TIER_STYLE[t], fontSize:11, fontWeight:800, borderRadius:6, padding:"1px 6px", marginLeft:6 }}>{t}</span>;
 }
-const TIER_NOTE = "松は9倍以上、竹は3倍以上、梅は元返し以上、元割れは元が取れません。";
 
-function CopyBetsButton({ bets, bt }) {
+/* ================================================================
+   SavedSets — 保存した買い目をまとめて見る
+================================================================ */
+const betTypeOf   = b => BET_TYPES.find(x => x.id === b.btId) || BET_TYPES[1];
+const betNums     = b => b.combo.map(h => h.num).join(betTypeOf(b).ordered ? "→" : "-");
+// 同じ券種・同じ馬の組なら同じ買い目（順番のある券種は、順番も見る）
+const betKey      = b => { const ns = b.combo.map(h => h.num); return `${b.btId}:${(betTypeOf(b).ordered ? ns : [...ns].sort((x, y) => x - y)).join("-")}`; };
+const sumStake    = list => list.reduce((s, b) => s + (Number(b.stake) || 0), 0);
+const setSig      = list => list.map(b => `${betKey(b)}@${Number(b.stake)}`).join("|");
+
+function SavedSets({ saved, onRemove }) {
   const [copied, setCopied] = useState(false);
-  function handleCopy() {
-    const lines = bets.map((b, i) => {
-      const t = BET_TYPES.find(x => x.id === (b.btId || bt.id)) || bt;
-      const nums = b.combo.map(h => `${h.num}番${h.name ? " " + h.name : ""}`).join(t.ordered ? "→" : "－");
-      return `${i + 1}. 【${t.name}】 ${nums}  ¥${Number(b.stake).toLocaleString()}`;
-    });
-    const total = bets.reduce((s, b) => s + Number(b.stake), 0);
-    const text  = lines.join("\n") + `\n\n合計: ${bets.length}点  ¥${total.toLocaleString()}`;
-    navigator.clipboard?.writeText(text).then(() => {
-      setCopied(true); setTimeout(() => setCopied(false), 2500);
-    });
+  if (!saved.length) return (
+    <div style={{ ...CARD, textAlign:"center", padding:32, color:"#94a3b8", fontSize:13 }}>
+      「買い目を作る」で保存した買い目が、ここに並びます。
+    </div>
+  );
+  const all = saved.flatMap(x => x.bets);
+  const dup = all.length - new Set(saved.flatMap(x => x.bets.map(b => `${x.race}|${betKey(b)}`))).size;
+  const title = (x, i) => `保存${i + 1}${x.race ? ` ${x.race}` : ""}（軸 ${x.axes.map(n => `${n}番`).join("・") || "なし"}）`;
+  function copyAll() {
+    const text = saved.map((x, i) => [title(x, i), ...x.bets.map(b =>
+      `【${betTypeOf(b).name}】 ${betNums(b)}  ¥${Number(b.stake).toLocaleString()}`)].join("\n")).join("\n\n")
+      + `\n\n合計: ${all.length}点  ¥${sumStake(all).toLocaleString()}`;
+    navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); });
   }
   return (
-    <button
-      style={{ ...btn(copied, copied ? "#2563eb" : "#475569"), width:"100%", padding:"12px 0", borderRadius:10, marginBottom:8 }}
-      onClick={handleCopy} aria-live="polite">
-      {copied ? "コピーしました" : "買い目をコピー"}
-    </button>
+    <div style={CARD}>
+      <div style={{ display:"flex", justifyContent:"space-between", fontSize:13, fontWeight:800, color:"#1e293b", marginBottom:8 }}>
+        <span>保存した買い目　{all.length}点</span><span>合計 ¥{fmt(sumStake(all))}</span>
+      </div>
+      {dup > 0 && <div style={{ fontSize:12, color:"#b45309", marginBottom:8 }}>同じ買い目が{dup}点重なっています。</div>}
+      {saved.map((x, i) => (
+        <div key={x.id} style={{ borderTop:"1px solid #f1f5f9", padding:"8px 0" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:6, fontSize:12, fontWeight:700, color:"#475569" }}>
+            <span style={{ flex:1 }}>{title(x, i)}</span>
+            <span>¥{fmt(sumStake(x.bets))}</span>
+            <button style={{ ...btn(false), padding:"3px 8px", fontSize:11 }} onClick={() => onRemove(x.id)} aria-label={`保存${i + 1}を削除`}>削除</button>
+          </div>
+          {x.bets.map((b, j) => (
+            <div key={j} style={{ display:"flex", gap:8, fontSize:13, color:"#1e293b", marginTop:3 }}>
+              <span style={{ minWidth:48, color:"#64748b" }}>{betTypeOf(b).name}</span>
+              <span style={{ flex:1, fontWeight:700 }}>{betNums(b)}</span>
+              <span>¥{fmt(b.stake)}</span>
+            </div>
+          ))}
+        </div>
+      ))}
+      <button style={{ ...btn(true, copied ? "#2563eb" : "#475569"), width:"100%", padding:"12px 0", borderRadius:10, marginTop:4 }}
+        onClick={copyAll} aria-live="polite">{copied ? "コピーしました" : "保存した分をまとめてコピー"}</button>
+    </div>
   );
 }
 
@@ -255,145 +279,12 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHors
 }
 
 /* ================================================================
-   BetsTab
-================================================================ */
-function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, setScreen, setBetField, clampBetStake }) {
-  if (!bets || !bets.length) {
-    return (
-      <div style={{ ...CARD, textAlign:"center", padding:40 }}>
-        <div style={{ fontSize:40, marginBottom:10 }} aria-hidden="true">🎯</div>
-        <p style={{ color:"#94a3b8", margin:0 }}>「買い目を作る」タブで買い目を作ってください</p>
-      </div>
-    );
-  }
-  const hasEst    = bets.some(b => b.oddsEst && Number(b.resultOdds) === b.oddsEst.mid);
-  const typeOf    = b => BET_TYPES.find(x => x.id === (b.btId || bt.id)) || bt;
-  const typeIds   = [...new Set(bets.map(b => typeOf(b).id))];
-  const mixed     = typeIds.length > 1;
-
-  return (
-    <>
-      {settingsDirty && (
-        <div role="alert" style={{ background:"#fef2f2", border:"2px solid #fca5a5", borderRadius:12, padding:"12px 16px", marginBottom:12, display:"flex", justifyContent:"space-between", alignItems:"center", gap:10 }}>
-          <div>
-            <div style={{ fontWeight:700, color:"#991b1b", fontSize:13 }}>馬の入力が変わりました</div>
-            <div style={{ fontSize:12, color:"#dc2626" }}>いまの買い目は変更前の内容です。必要なら作り直してください。</div>
-          </div>
-          <button style={{ ...btn(true,"#dc2626"), whiteSpace:"nowrap", fontSize:12 }} onClick={() => setScreen("ai")}>作り直す</button>
-        </div>
-      )}
-
-      {bets.length >= 8 && totalStake / bets.length <= 200 && (
-        <div style={{ ...CARD, background:"#fffbeb", border:"1px solid #fcd34d", fontSize:12, color:"#92400e" }}>
-          {bets.length}点で、1点平均 ¥{fmt(Math.round(totalStake / bets.length))}です。点数が多いと払戻が削られます。
-        </div>
-      )}
-
-      {/* 合計（1か所にまとめる） */}
-      <div style={{ ...CARD, background:"linear-gradient(135deg,#1e3a8a,#2563eb)", color:"#fff" }}>
-        <div style={{ display:"flex", justifyContent:"space-around", textAlign:"center" }}>
-          <div>
-            <div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>馬券種</div>
-            <div style={{ fontWeight:800, fontSize:18 }}>{mixed ? `${typeIds.length}券種` : bt.name}</div>
-            <div style={{ fontSize:11, opacity:0.7 }}>{mixed ? typeIds.map(id => BET_TYPES.find(x => x.id === id).name).join("・") : (bt.legs > 1 ? (axisNums.size === 2 ? "2頭軸" : "1頭軸流し") : "印の馬すべて")}</div>
-          </div>
-          <div><div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>点数</div><div style={{ fontWeight:800, fontSize:22 }}>{bets.length}点</div></div>
-          <div><div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>合計投資</div><div style={{ fontWeight:800, fontSize:22 }}>¥{fmt(totalStake)}</div></div>
-        </div>
-        {designResult && (
-          <div style={{ marginTop:10, fontSize:11, opacity:0.85, textAlign:"center" }}>
-            予算 ¥{fmt(designResult.budget)}{designResult.budget > totalStake ? ` ・ 端数 ¥${fmt(designResult.budget-totalStake)}` : ""}
-          </div>
-        )}
-      </div>
-      {designResult && totalStake > designResult.budget && (
-        <div role="alert" style={{ marginBottom:12, padding:"8px 12px", background:"#fef2f2", borderRadius:8, fontSize:12, color:"#dc2626", fontWeight:700 }}>
-          予算 ¥{fmt(designResult.budget)} を ¥{fmt(totalStake-designResult.budget)} 超えています
-        </div>
-      )}
-
-      {/* 買い目一覧 */}
-      <div style={CARD}>
-        <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:8 }}>買い目一覧</div>
-        {hasEst && (
-          <div style={{ fontSize:12, color:"#92400e", background:"#fffbeb", border:"1px solid #fcd34d", borderRadius:8, padding:"8px 10px", marginBottom:10, lineHeight:1.6 }}>
-            「目安」は単勝からの計算値です。三連単は特にずれるので、購入前に実際のオッズを確認してください。
-          </div>
-        )}
-        {bets.map((bet, idx) => {
-          const payout     = calcPayout(bet.resultOdds, bet.stake);
-          // 全体回収率: この1点が当たったとき「全投資額」に対して何%回収できるか
-          const roi        = (payout && totalStake) ? (payout / totalStake * 100).toFixed(0) : null;
-          // 推定オッズ（未編集のとき）は払戻・回収率を幅で表示
-          return (
-            <div key={bet.id} style={{ border:"1px solid #e2e8f0", borderRadius:10, padding:12, marginBottom:10, background:"#fff" }}>
-              <div style={{ display:"flex", gap:6, marginBottom:10, flexWrap:"wrap", alignItems:"center" }}>
-                <span style={{ fontSize:11, color:"#94a3b8", minWidth:22 }}>#{idx+1}</span>
-                {mixed && <span style={{ fontSize:11, fontWeight:700, color:"#1e40af", background:"#dbeafe", borderRadius:6, padding:"2px 6px" }}>{typeOf(bet).name}</span>}
-                {bet.combo.map((h, j) => (
-                  <span key={j} style={{ display:"flex", alignItems:"center", gap:4 }}>
-                    {j > 0 && typeOf(bet).ordered && <span style={{ color:"#94a3b8", fontWeight:700 }}>→</span>}
-                    <span style={{
-                      padding:"4px 9px", borderRadius:6, fontSize:13, fontWeight:700, display:"flex", gap:4, alignItems:"center",
-                      background:h.mark ? MARK_BG[h.mark] : "#f1f5f9",
-                      border:`${axisNums.has(h.num) ? 2 : 1}px solid ${h.mark ? MARK_COLOR[h.mark] : "#e2e8f0"}`,
-                    }}>
-                      {h.mark && <span style={{ color:MARK_COLOR[h.mark] }}>{h.mark}</span>}
-                      {axisNums.has(h.num) && <span style={{ fontSize:9, background:"#2563eb", color:"#fff", borderRadius:3, padding:"1px 3px" }}>軸</span>}
-                      <span>{h.num}番</span>
-                      {h.name && <span style={{ fontWeight:400, color:"#475569" }}>{h.name}</span>}
-                    </span>
-                  </span>
-                ))}
-              </div>
-              <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:8 }}>
-                <div>
-                  <label htmlFor={`stake-${bet.id}`} style={{ fontSize:11, color:"#94a3b8", display:"block", marginBottom:4 }}>賭け金</label>
-                  <input id={`stake-${bet.id}`} style={INP} type="number" step="100" min="100"
-                    value={bet.stake} onChange={e => setBetField(bet.id,"stake",e.target.value)} onBlur={() => clampBetStake(bet.id)} />
-                </div>
-                <div>
-                  <label htmlFor={`odds-${bet.id}`} style={{ fontSize:11, color:"#94a3b8", display:"block", marginBottom:4 }}>オッズ</label>
-                  <input id={`odds-${bet.id}`} style={INP} type="number" step="0.1" min="1"
-                    placeholder="—" value={bet.resultOdds} onChange={e => setBetField(bet.id,"resultOdds",e.target.value)} />
-                  {bet.oddsEst && Number(bet.resultOdds) === bet.oddsEst.mid && <div style={{ fontSize:11, fontWeight:700, color:"#b45309", marginTop:3 }}>目安</div>}
-                </div>
-                <div>
-                  <div style={{ fontSize:11, color:"#94a3b8", marginBottom:4 }}>払戻 / 回収率</div>
-                  <div style={{
-                    padding:"6px 8px", borderRadius:6, fontSize:13, fontWeight:payout ? 700 : 400,
-                    background:"#f8fafc", color:payout ? "#1e293b" : "#94a3b8", border:"1px solid #e2e8f0",
-                  }}>
-                    {payout ? (
-                      <>
-                        <div>{bet.oddsEst && Number(bet.resultOdds) === bet.oddsEst.mid ? "約" : ""}¥{fmt(payout)}<TierBadge payout={payout} totalStake={Math.max(totalStake, designResult?.budget || 0)} /></div>
-                        <div style={{ fontSize:11, fontWeight:400 }}>{roi}%</div>
-                      </>
-                    ) : "—"}
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-        <div style={{ fontSize:11, color:"#94a3b8", lineHeight:1.6 }}>
-          回収率は、その1点が当たったときの、全投資額に対する割合です。{TIER_NOTE}
-        </div>
-      </div>
-
-      <CopyBetsButton bets={bets} bt={bt} />
-
-    </>
-  );
-}
-
-/* ================================================================
    PatternTab
 ================================================================ */
 /* ================================================================
    MixPlanner — 複数の券種を、役割ごとの比率で予算配分する
 ================================================================ */
-function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
+function MixPlanner({ active, model, honmei, partners, budget, saved, onSave, onNext }) {
   const [types, setTypes] = useState(["wide", "umaren", "sanrentan"]);
   const [pts, setPts] = useState({ ...MIX_MAXPTS });
   const [tiers, setTiers] = useState({ ...DEFAULT_TIERS });
@@ -446,13 +337,6 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
   };
   const addAmount = (pl, j, d) => editRow(pl.btId, j, { stake:Math.max(100, pl.stakes[j] + d) });
   const swapTo = (btId, j, combo) => { editRow(btId, j, { nums:combo.map(h => h.num) }); setOpenAlt(null); };
-  // 1点だけ案を変える。合う候補があれば、その買い目も入れ替える
-  const setSlotTier = (pl, j, tier) => {
-    const used = new Set(pl.combos.filter((_, i) => i !== j).map(c => c.map(h => h.num).join("-")));
-    const found = tierAlternatives(pl.btId, tier, pl.stakes[j], honmei, partners, active, budget, oddsOf)
-      .find(a => !used.has(a.combo.map(h => h.num).join("-")) && tierLabel(calcPayout(a.odds, pl.stakes[j]), budget) === tier);
-    editRow(pl.btId, j, found ? { tier, nums:found.combo.map(h => h.num) } : { tier });
-  };
   // 点数は、画面に出ている実際の点数を基準に増減する
   const actualPts = id => result?.plans.find(x => x.btId === id)?.combos.length ?? 0;
   const step = (id, d) => { unpin(id); setPts(p => ({ ...p, [id]: Math.min(maxPts(id), Math.max(1, actualPts(id) + d)) })); };
@@ -474,7 +358,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
     <div style={CARD}>
       <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:2 }}>買う券種</div>
       <div style={{ fontSize:12, color:"#64748b", marginBottom:8 }}>予算 ¥{fmt(budget)} を券種に分けます。</div>
-      <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>案の目安は、梅が元返し以上、竹が3倍以上、松が9倍以上です。</div>
+      <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>案の目安は、梅が元返し以上、竹が3倍以上、松が9倍以上です。「目安」のオッズは単勝からの計算値なので、購入前に実際のオッズを確認してください。</div>
       <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginBottom:12 }} role="group" aria-label="組み合わせる券種">
         {MIX_TYPES.map(t => (
           <button key={t.id} style={{ ...btn(types.includes(t.id)), padding:"6px 10px", fontSize:12 }}
@@ -512,14 +396,9 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
               const base = betBase(0, c, pl.btId, model);
               const est = base.oddsEst, odds = Number(base.resultOdds);
               const isOpen = openAlt && openAlt.btId === pl.btId && openAlt.j === j;
-              // 入れ替え候補は、買い目に付く印が案と同じものだけ
-              const myTier = pl.slotTiers && pl.slotTiers[j];
-              const alts = myTier
-                ? tierAlternatives(pl.btId, myTier, pl.stakes[j], honmei, partners, active, budget, oddsOf)
-                    .filter(a => !pl.combos.some(x => nums(x, pl.btId) === nums(a.combo, pl.btId))
-                      && tierLabel(calcPayout(a.odds, pl.stakes[j]), budget) === myTier)
-                    .slice(0, 30)
-                : [];
+              // 入れ替え候補は、案に関係なく全部（オッズの低い順）
+              const alts = pl.btId === "tansho" ? [] : allAlternatives(pl.btId, honmei, partners, active, oddsOf)
+                .filter(a => !pl.combos.some(x => nums(x, pl.btId) === nums(a.combo, pl.btId)));
               return (
                 <div key={j} style={{ borderTop:"1px solid #f1f5f9", marginTop:8, paddingTop:8 }}>
                   <div style={{ display:"flex", alignItems:"center", gap:6 }}>
@@ -535,7 +414,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                   <div style={{ fontSize:12, color:"#475569", margin:"2px 0" }}>{names(c, pl.btId)}</div>
                   <div style={{ display:"flex", alignItems:"center", fontSize:12, color:"#64748b" }}>
                     {odds > 0 ? <span>{est ? "目安" : ""}{odds}倍 → 払戻 ¥{fmt(calcPayout(odds, pl.stakes[j]))}</span> : <span />}
-                    {myTier && (
+                    {alts.length > 0 && (
                       <button style={{ ...link, marginLeft:"auto" }}
                         onClick={() => setOpenAlt(isOpen ? null : { btId:pl.btId, j })} aria-expanded={isOpen}
                         aria-label={`${nums(c, pl.btId)}を入れ替える`}>
@@ -543,18 +422,8 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                       </button>
                     )}
                   </div>
-                  {isOpen && myTier && (
+                  {isOpen && alts.length > 0 && (
                     <div style={{ marginTop:6, padding:8, background:"#f8fafc", borderRadius:8 }}>
-                      <div style={{ display:"flex", alignItems:"center", gap:6, marginBottom:alts.length ? 8 : 0 }}>
-                        <span style={{ fontSize:12, color:"#475569" }}>この買い目の案</span>
-                        {TIER_NAMES.map(n => (
-                          <button key={n} style={{ ...btn(myTier === n, "#1e40af"), padding:"3px 10px", fontSize:12 }}
-                            aria-pressed={myTier === n} aria-label={`${j + 1}点目を${n}案にする`}
-                            onClick={() => setSlotTier(pl, j, n)}>{n}</button>
-                        ))}
-                      </div>
-                      {alts.length === 0 && <div style={{ fontSize:12, color:"#94a3b8", marginTop:6 }}>この案で入れ替えられる候補はありません。</div>}
-                      {alts.length > 0 && (
                         <select value="" aria-label={`${j + 1}点目の買い目を選ぶ`} style={{ ...INP, padding:"9px 8px" }}
                           onChange={e => {
                             const a = alts.find(x => nums(x.combo, pl.btId) === e.target.value);
@@ -570,7 +439,6 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                             );
                           })}
                         </select>
-                      )}
                     </div>
                   )}
                 </div>
@@ -590,21 +458,24 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
             </div>
           )}
           {edited && <button style={{ ...link, display:"block", marginLeft:"auto", marginBottom:6 }} onClick={() => setPins({})}>自動の買い目と金額に戻す</button>}
-          <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"12px 0", borderRadius:8, fontSize:14 }}
-            onClick={() => {
-              const bets = []; let id = 0;
-              for (const pl of result.plans) pl.combos.forEach((combo, j) => bets.push({ ...betBase(id++, combo, pl.btId, model), stake:pl.stakes[j], aiLabel:"券種ミックス" }));
-              adoptPattern(bets, result.plans[0].btId, { budget });
-            }}>
-            この組み合わせにする
-          </button>
+          {(() => {
+            const current = result.plans.flatMap(pl => pl.combos.map((combo, j) => ({ btId:pl.btId, combo, stake:pl.stakes[j] })));
+            const isSaved = saved.some(x => setSig(x.bets) === setSig(current));
+            return (
+              <div style={{ display:"flex", gap:8 }}>
+                <button style={{ ...btn(!isSaved, "#1e40af"), flex:1, padding:"12px 0", borderRadius:8, fontSize:14 }}
+                  disabled={isSaved} onClick={() => onSave(current, axes.map(h => h.num))}>{isSaved ? "保存しました" : "保存"}</button>
+                {isSaved && <button style={{ ...btn(true), flex:1, padding:"12px 0", borderRadius:8, fontSize:14 }} onClick={onNext}>軸を変えて次を作る</button>}
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>
   );
 }
 
-function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget }) {
+function PatternTab({ active, patternBudget, setPatternBudget, saved, onSave, onNext }) {
   const budget = Number(patternBudget) || 0;
   const model  = makeOddsModel(active);   // 単勝オッズからの推定（全馬の単勝オッズが必要）
   const hasAnyMark = active.some(h => h.mark);
@@ -663,7 +534,7 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget }) {
         )}
       </div>
 
-      <MixPlanner active={active} model={model} honmei={honmei} partners={all_partners} budget={budget > 0 ? budget : 1000} adoptPattern={adoptPattern} />
+      <MixPlanner active={active} model={model} honmei={honmei} partners={all_partners} budget={budget > 0 ? budget : 1000} saved={saved} onSave={onSave} onNext={onNext} />
     </>
   );
 }
@@ -685,42 +556,30 @@ export default function KeibaApp() {
   const [oddsTime,      setOddsTime]      = useState(SAVED?.oddsTime ?? null);
   const [count,         setCount]         = useState(SAVED?.count ?? 8);
   const [horses,        setHorses]        = useState(() => Array.isArray(SAVED?.horses) && SAVED.horses.length === 18 ? SAVED.horses.map(h => h.mark && h.mark !== "◎" ? { ...h, mark:"○" } : h) : makeHorses());
-  const [betType,       setBetType]       = useState(SAVED?.betType ?? "umaren");
-  const [bets,          setBets]          = useState(SAVED?.bets ?? null);
-  const [designResult,  setDesignResult]  = useState(SAVED?.designResult ?? null);
-  const [settingsDirty, setSettingsDirty] = useState(SAVED?.settingsDirty ?? false);
-  const [screen,        setScreen]        = useState(SAVED?.screen && SAVED.screen !== "setting" ? SAVED.screen : "input");
+  const [screen,        setScreen]        = useState({ ai:"ai", saved:"saved", bets:"saved" }[SAVED?.screen] ?? "input");
+  const [saved,         setSaved]         = useState(SAVED?.saved ?? []);
   const [patternBudget, setPatternBudget] = useState(SAVED?.patternBudget ?? "1000");
 
   // 変更のたびに端末へ自動保存（Setは配列に変換）
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        raceName, count, horses, betType, bets, designResult, settingsDirty,
-        screen, patternBudget, oddsTime,
+        raceName, count, horses,
+        screen, patternBudget, oddsTime, saved,
       }));
     } catch { /* 容量超過・プライベートモード等は無視 */ }
-  }, [raceName, count, horses, betType, bets, designResult, settingsDirty, screen,
-      patternBudget, oddsTime]);
+  }, [raceName, count, horses, screen,
+      patternBudget, oddsTime, saved]);
 
   const resetAll = useCallback(() => {
     try { localStorage.removeItem(STORAGE_KEY); } catch { /* noop */ }
-    setRaceName(""); setOddsTime(null); setCount(8); setHorses(makeHorses()); setBetType("umaren");
-    setBets(null); setDesignResult(null);
-    setSettingsDirty(false); setPatternBudget("1000");
+    setRaceName(""); setOddsTime(null); setCount(8); setHorses(makeHorses()); setSaved([]);
+    setPatternBudget("1000");
   }, []);
 
   const active   = useMemo(() => horses.slice(0, count).filter(h => !h.scratched), [horses, count]);   // 取消馬を除く出走馬
-  const bt       = useMemo(() => BET_TYPES.find(b => b.id===betType), [betType]);
-  const totalStake = useMemo(() => bets ? bets.reduce((s,b) => s+(Number(b.stake)||0), 0) : 0, [bets]);
-  const axisNums   = useMemo(() => new Set(
-    active.filter(h => h.mark==="◎").map(h => h.num)
-  ), [active]);
-
-
   const setHorseField = useCallback((i, field, val) => {
     setHorses(prev => { const n=[...prev]; n[i]={...n[i],[field]:val}; return n; });
-    setSettingsDirty(true);
   }, []);
 
   const toggleMark = useCallback((i, mark) => {
@@ -735,7 +594,6 @@ export default function KeibaApp() {
         return h;
       });
     });
-    setSettingsDirty(true);
   }, []);
   const importRace = useCallback(parsed => {
     setHorses(prev => {
@@ -753,23 +611,19 @@ export default function KeibaApp() {
     });
     setCount(Math.min(18, Math.max(parsed.maxNum, 6)));
     setOddsTime(Date.now());
-    setSettingsDirty(true);
   }, []);
-  const changeCount = useCallback(v => { setCount(v); setSettingsDirty(true); }, []);
+  const changeCount = useCallback(v => setCount(v), []);
 
-  const setBetField    = useCallback((id, field, val) => setBets(prev => prev.map(b => b.id===id ? {...b,[field]:val} : b)), []);
-  const clampBetStake  = useCallback(id => setBets(prev => prev.map(b => b.id===id ? {...b,stake:clampStake(b.stake)} : b)), []);
-
-  const adoptPattern = useCallback((newBets, btId, meta = null) => {
-    if (btId) setBetType(btId);
-    setBets(newBets); setDesignResult(meta);
-    setSettingsDirty(false); setScreen("bets");
-  }, []);
+  const saveSet   = (list, axes) => setSaved(prev => [...prev, {
+    id: Date.now(), race: raceName, axes,
+    bets: list.map(b => ({ btId:b.btId, stake:Number(b.stake), combo:b.combo.map(h => ({ num:h.num, name:h.name })) })),
+  }]);
+  const removeSet = id => setSaved(prev => prev.filter(x => x.id !== id));
 
   const TABS = [
     { id:"input",   label:"📋 馬入力" },
     { id:"ai",      label:"🛠 買い目を作る" },
-    { id:"bets",    label:`🎯 買い目一覧${bets ? ` ${bets.length}` : ""}` },
+    { id:"saved",   label:`🎯 保存${saved.length ? ` ${saved.length}` : ""}` },
   ];
 
   return (
@@ -789,9 +643,6 @@ export default function KeibaApp() {
             <button key={t.id} role="tab" aria-selected={screen===t.id}
               style={{ ...tabStyle(screen===t.id), position:"relative", whiteSpace:"nowrap", fontSize:12, padding:"11px 0" }} onClick={() => setScreen(t.id)}>
               {t.label}
-              {t.id==="bets" && bets && settingsDirty && (
-                <span style={{ position:"absolute", top:7, right:6, width:8, height:8, borderRadius:"50%", background:"#dc2626" }} aria-label="設定変更あり" />
-              )}
             </button>
           ))}
         </div>
@@ -809,16 +660,9 @@ export default function KeibaApp() {
               onClick={() => setScreen("ai")}>買い目を作る →</button>
           </>
         )}
-        {screen==="bets" && (
-          <BetsTab
-            bets={bets} settingsDirty={settingsDirty} designResult={designResult}
-            bt={bt} axisNums={axisNums} totalStake={totalStake}
-            setScreen={setScreen} setBetField={setBetField}
-            clampBetStake={clampBetStake}
-          />
-        )}
+        {screen==="saved" && <SavedSets saved={saved} onRemove={removeSet} />}
         {screen==="ai" && (
-          <PatternTab active={active} adoptPattern={adoptPattern}
+          <PatternTab active={active} saved={saved} onSave={saveSet} onNext={() => setScreen("input")}
             patternBudget={patternBudget} setPatternBudget={setPatternBudget}
             
           />
