@@ -272,7 +272,7 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHors
 
   return (
     <>
-      {confirm && <ConfirmDialog message="入力した馬と買い目をすべて消去します。よろしいですか？"
+      {confirm && <ConfirmDialog message="馬の入力と保存した買い目を、すべて削除します。よろしいですか？"
         onConfirm={() => { setConfirm(false); onReset(); }} onCancel={() => setConfirm(false)} />}
 
       {showImport ? (
@@ -460,8 +460,8 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
   return (
     <div style={CARD}>
       <div style={{ fontSize:13, fontWeight:700, color:"#475569", marginBottom:2 }}>買う券種</div>
-      <div style={{ fontSize:12, color:"#64748b", marginBottom:8 }}>予算 ¥{fmt(budget)} を券種に分けます。</div>
-      <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>案の目安は、梅が元返し以上、竹が3倍以上、松が9倍以上です。「目安」のオッズは単勝からの計算値なので、購入前に実際のオッズを確認してください。</div>
+      <div style={{ fontSize:12, color:"#64748b", marginBottom:8 }}>今回の¥{fmt(budget)}を券種に分けます。</div>
+      <div style={{ fontSize:11, color:"#94a3b8", marginBottom:8 }}>梅竹松は、払戻が今回使う額の何倍かです：梅1〜3倍、竹3〜9倍、松9倍以上。「目安」のオッズは単勝からの計算値なので、購入前に実際のオッズを確認してください。</div>
       <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginBottom:12 }} role="group" aria-label="組み合わせる券種">
         {MIX_TYPES.map(t => (
           <button key={t.id} style={{ ...btn(types.includes(t.id)), padding:"6px 10px", fontSize:12 }}
@@ -557,7 +557,7 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
           </div>
           {result.total !== budget && (
             <div style={{ fontSize:12, fontWeight:700, textAlign:"right", marginBottom:6, color:result.total > budget ? "#dc2626" : "#64748b" }}>
-              {result.total > budget ? `予算を ¥${fmt(result.total - budget)} 超えています` : `残り ¥${fmt(budget - result.total)}`}
+              {result.total > budget ? `今回使う額を ¥${fmt(result.total - budget)} 超えています` : `今回の未使用 ¥${fmt(budget - result.total)}`}
             </div>
           )}
           {result.total > remaining && (
