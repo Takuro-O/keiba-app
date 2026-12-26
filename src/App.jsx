@@ -421,7 +421,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
   const [swaps, setSwaps] = useState({});
   const [openAlt, setOpenAlt] = useState(null);   // { btId, j }
   const sigOf = id => [tiers[id], pts[id], budget, axisKey, partners.map(h => h.num).join(","), types.join(",")].join("|");
-  const result = planned && {
+  const swapped = planned && {
     ...planned,
     plans: planned.plans.map(pl => {
       const sw = swaps[pl.btId];
@@ -434,13 +434,26 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
       }) };
     }),
   };
+  // 手で変えた金額。条件が変わった券種は自動配分に戻す
+  const [amounts, setAmounts] = useState({});
+  const amountOf = (pl, j) => (amounts[pl.btId]?.sig === sigOf(pl.btId) ? amounts[pl.btId].map[j] : undefined) ?? pl.stakes[j];
+  const plansWithAmounts = swapped && swapped.plans.map(pl => ({ ...pl, stakes: pl.stakes.map((_, j) => amountOf(pl, j)) }));
+  const result = swapped && { ...swapped, plans: plansWithAmounts,
+    total: plansWithAmounts.reduce((a, pl) => a + pl.stakes.reduce((x, y) => x + y, 0), 0) };
+  const addAmount = (pl, j, d) => setAmounts(v => {
+    const cur = v[pl.btId]?.sig === sigOf(pl.btId) ? v[pl.btId].map : {};
+    return { ...v, [pl.btId]: { sig:sigOf(pl.btId), map:{ ...cur, [j]:Math.max(100, (cur[j] ?? pl.stakes[j]) + d) } } };
+  });
+  const edited = Object.keys(amounts).some(id => amounts[id].sig === sigOf(id));
   // 条件が変わった券種の入れ替えは捨てる（戻しても復活させない）
   useEffect(() => {
-    setSwaps(v => {
+    const prune = v => {
       const keep = {};
       Object.keys(v).forEach(id => { if (v[id].sig === sigOf(id)) keep[id] = v[id]; });
       return Object.keys(keep).length === Object.keys(v).length ? v : keep;
-    });
+    };
+    setSwaps(prune);
+    setAmounts(prune);
   }, [JSON.stringify(tiers), JSON.stringify(pts), budget, axisKey, partners.map(h => h.num).join(","), types.join(",")]);
   const swapTo = (btId, j, combo) => {
     setSwaps(v => {
@@ -511,7 +524,12 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                   <div style={{ display:"flex", alignItems:"center", gap:6 }}>
                     <span style={{ fontWeight:800, fontSize:15, color:"#1e293b" }}>{nums(c, pl.btId)}</span>
                     {odds > 0 && <TierBadge payout={calcPayout(odds, pl.stakes[j])} totalStake={budget} />}
-                    <span style={{ marginLeft:"auto", fontWeight:700, fontSize:13 }}>¥{fmt(pl.stakes[j])}</span>
+                    <span style={{ marginLeft:"auto", display:"flex", alignItems:"center", gap:4 }}>
+                      <button style={{ ...stepBtn, opacity:pl.stakes[j] > 100 ? 1 : 0.35 }} disabled={pl.stakes[j] <= 100}
+                        onClick={() => addAmount(pl, j, -100)} aria-label={`${nums(c, pl.btId)}の金額を減らす`}>−</button>
+                      <span style={{ minWidth:54, textAlign:"center", fontWeight:700, fontSize:13 }}>¥{fmt(pl.stakes[j])}</span>
+                      <button style={stepBtn} onClick={() => addAmount(pl, j, 100)} aria-label={`${nums(c, pl.btId)}の金額を増やす`}>＋</button>
+                    </span>
                   </div>
                   <div style={{ fontSize:12, color:"#475569", margin:"2px 0" }}>{names(c, pl.btId)}</div>
                   <div style={{ display:"flex", alignItems:"center", fontSize:12, color:"#64748b" }}>
@@ -565,6 +583,12 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
           <div style={{ display:"flex", justifyContent:"space-between", fontSize:13, fontWeight:800, color:"#1e293b", marginBottom:6 }}>
             <span>合計 {totalPts}点</span><span>¥{fmt(result.total)}</span>
           </div>
+          {result.total !== budget && (
+            <div style={{ fontSize:12, fontWeight:700, textAlign:"right", marginBottom:6, color:result.total > budget ? "#dc2626" : "#64748b" }}>
+              {result.total > budget ? `予算を ¥${fmt(result.total - budget)} 超えています` : `残り ¥${fmt(budget - result.total)}`}
+            </div>
+          )}
+          {edited && <button style={{ ...link, display:"block", marginLeft:"auto", marginBottom:6 }} onClick={() => setAmounts({})}>金額を自動配分に戻す</button>}
           <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"12px 0", borderRadius:8, fontSize:14 }}
             onClick={() => {
               const bets = []; let id = 0;
