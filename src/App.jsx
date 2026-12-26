@@ -332,11 +332,16 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, onSave
     });
   }, [JSON.stringify(pts), budget, axisKey, partners.map(h => h.num).join(","), types.join(",")]);
   const unpin = id => setPins(v => { const n = { ...v }; delete n[id]; return n; });
+  // いま表示している内容を固定するための写し
+  const pinAll = () => {
+    const next = {};
+    for (const pl of result?.plans ?? []) next[pl.btId] = { sig:sigOf(pl.btId), rows:pl.combos.map((c, i) => ({
+      nums:c.map(h => h.num), stake:pl.stakes[i], tier:pl.slotTiers ? pl.slotTiers[i] : null })) };
+    return next;
+  };
   // いま表示している内容を固定して、1点だけを書き換える
   const editRow = (btId, j, change) => {
-    const next = {};
-    for (const pl of result.plans) next[pl.btId] = { sig:sigOf(pl.btId), rows:pl.combos.map((c, i) => ({
-      nums:c.map(h => h.num), stake:pl.stakes[i], tier:pl.slotTiers ? pl.slotTiers[i] : null })) };
+    const next = pinAll();
     next[btId].rows[j] = { ...next[btId].rows[j], ...change };
     setPins(next);
   };
@@ -344,9 +349,30 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, onSave
   const swapTo = (btId, j, combo) => { editRow(btId, j, { nums:combo.map(h => h.num) }); setOpenAlt(null); };
   // 点数は、画面に出ている実際の点数を基準に増減する
   const actualPts = id => result?.plans.find(x => x.btId === id)?.combos.length ?? 0;
-  const step = (id, d) => { unpin(id); setPts(p => ({ ...p, [id]: Math.min(maxPts(id), Math.max(1, actualPts(id) + d)) })); };
+  // 使う額が100円以上残っていれば、案に合う買い目を100円で1点足す（ほかの買い目は変えない）
+  const nextPoint = id => {
+    if (id === "tansho" || (result?.total ?? 0) + 100 > budget || actualPts(id) >= maxPts(id)) return null;
+    const used = new Set((result?.plans.find(x => x.btId === id)?.combos ?? []).map(c => c.map(h => h.num).join("-")));
+    return allAlternatives(id, honmei, partners, active, oddsOf)
+      .find(a => !used.has(a.combo.map(h => h.num).join("-")) && tierLabel(calcPayout(a.odds, 100), budget) === tiers[id]) ?? null;
+  };
+  const step = (id, d) => {
+    const add = d > 0 ? nextPoint(id) : null;
+    const pinned = fromPin(id);
+    if (add || (d < 0 && pinned)) {
+      const next = pinAll();
+      const rows = next[id]?.rows ?? [];
+      next[id] = { sig:sigOf(id), rows:add ? [...rows, { nums:add.combo.map(h => h.num), stake:100, tier:tiers[id] }] : rows.slice(0, -1) };
+      setPins(next);
+      return;
+    }
+    // 残りがないときは、その券種の枠の中で点数を組み直す
+    unpin(id);
+    setPts(p => ({ ...p, [id]: Math.min(maxPts(id), Math.max(1, actualPts(id) + d)) }));
+  };
   // ＋で本当に1点増えるか（予算や候補の都合で増えないときは押せなくする）
   const canInc = id => {
+    if (nextPoint(id)) return true;
     const n = actualPts(id);
     if (n < 1 || n >= maxPts(id)) return false;
     const r = planMix(types, { ...pts, [id]: n + 1 }, budget, honmei, partners, active, oddsOf, tiers);
