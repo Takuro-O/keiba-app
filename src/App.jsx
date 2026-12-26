@@ -765,7 +765,7 @@ export default function KeibaApp() {
         <div style={{ background:"linear-gradient(135deg,#1e3a8a,#2563eb)", color:"#fff", borderRadius:14, padding:"16px 20px", marginBottom:12, display:"flex", alignItems:"center", gap:12 }}>
           <span style={{ fontSize:28 }} aria-hidden="true">🏇</span>
           <div>
-            <div style={{ fontWeight:800, fontSize:18 }}>買い目検討アプリ</div>
+            <div style={{ fontWeight:800, fontSize:18 }}>KAIME Lab</div>
             {raceName && <div style={{ fontSize:12, opacity:0.75 }}>{raceName}</div>}
           </div>
         </div>

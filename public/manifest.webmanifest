@@ -1,6 +1,6 @@
 {
-  "name": "買い目検討アプリ",
-  "short_name": "買い目",
+  "name": "KAIME Lab",
+  "short_name": "KAIME Lab",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
