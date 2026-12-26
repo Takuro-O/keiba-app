@@ -26,17 +26,10 @@ const BET_TYPES = [
   { id:"sanrenpuku", name:"三連複", legs:3, ordered:false },
   { id:"sanrentan",  name:"三連単", legs:3, ordered:true  },
 ];
-// 単勝だけは、馬ごとのオッズがそのまま使える。他の券種は推定になる。
-function estimateComboOdds(combo, btId) {
-  if (btId === "tansho")  return Number(combo[0]?.odds) || null;
-  return null;
-}
-// 買い目1点の基本情報（単勝=単勝オッズ／他=単勝オッズからの推定）
-function betBase(id, combo, btId, model) {
-  const actual = estimateComboOdds(combo, btId);
-  if (actual) return { id, combo, btId, resultOdds:String(actual), oddsEst:null };
-  const est = model ? model(combo, btId) : null;
-  return { id, combo, btId, resultOdds: est ? String(est.mid) : "", oddsEst: est };
+// 単勝は馬ごとのオッズをそのまま使う。他の券種は、単勝オッズからの推定（目安）
+function comboOdds(combo, btId, model) {
+  if (btId === "tansho") return Number(combo[0]?.odds) || null;
+  return model?.(combo, btId)?.mid ?? null;
 }
 
 const makeHorses = () =>
@@ -242,7 +235,7 @@ function fmtTime(ts) {
   const ago = Math.max(0, Math.round((Date.now() - ts) / 60000));
   return `${d.getMonth()+1}/${d.getDate()} ${z(d.getHours())}:${z(d.getMinutes())}・${ago < 1 ? "たった今" : ago < 60 ? `${ago}分前` : `${Math.floor(ago/60)}時間以上前`}`;
 }
-function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHorseField, toggleMark, onReset, onImport, oddsTime }) {
+function HorseInputTab({ horses, count, raceName, setRaceName, setHorseField, toggleMark, onReset, onImport, oddsTime }) {
   const [confirm,  setConfirm]  = useState(false);
   const [pasteTxt, setPasteTxt] = useState("");
   const [impMsg,   setImpMsg]   = useState(null);
@@ -311,12 +304,8 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHors
         <div style={{ display:"flex", gap:10, flexWrap:"wrap" }}>
           <input id="race-name" aria-label="レース名" style={{ ...INP, flex:2, minWidth:160 }}
             placeholder="レース名" value={raceName} onChange={e => setRaceName(e.target.value)} />
-          <select id="horse-count" aria-label="馬番の最大" style={{ ...INP, flex:1, minWidth:90 }}
-            value={count} onChange={e => setCount(Number(e.target.value))}>
-            {[6,7,8,9,10,11,12,13,14,15,16,17,18].map(n => <option key={n} value={n}>{n}頭立て</option>)}
-          </select>
         </div>
-        {runners !== count && (
+        {rows.some(h => h.scratched) && (
           <div style={{ marginTop:8, fontSize:12, color:"#475569" }}>取消を除いて{runners}頭です。</div>
         )}
       </div>
@@ -373,11 +362,11 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
       : id === "sanrentan" ? Math.min(12, Math.max(1, partners.length * 6)) : (id === "umatan" ? 2 : 1) + partners.length * 2)
     : id === "tansho" ? 1 : id === "sanrenpuku" ? Math.min(10, Math.max(1, partners.length * (partners.length - 1) / 2))
     : id === "sanrentan" ? Math.min(12, Math.max(1, partners.length * (partners.length - 1))) : Math.max(1, partners.length);
-  const oddsOf = (combo, btId) => Number(betBase(0, combo, btId, model).resultOdds) || null;
+  const oddsOf = (combo, btId) => comboOdds(combo, btId, model);
   const planned = planMix(types, pts, budget, honmei, partners, active, oddsOf, tiers);
   // 手で変えたら、その時点の全部の買い目と金額を固定する。ほかの買い目が自動の内容に戻らないようにするため。
   // 券種の点数・案を変えたときは、その券種だけ自動に戻す。予算・軸・相手・券種の選択が変わったら全部戻す
-  const [pins, setPins] = useState({});      // { btId: { sig, rows:[{ nums, stake, tier }] } }
+  const [pins, setPins] = useState({});      // { btId: { sig, rows:[{ nums, stake }] } }
   const [openAlt, setOpenAlt] = useState(null);   // { btId, j }
   const sigOf = id => [pts[id], budget, axisKey, partners.map(h => h.num).join(","), types.join(",")].join("|");
   const fromPin = id => {
@@ -385,7 +374,7 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
     if (!pin || pin.sig !== sigOf(id)) return null;
     const combos = pin.rows.map(r => r.nums.map(n => active.find(h => h.num === n)));
     if (!combos.every(c => c.every(Boolean))) return null;
-    return { btId:id, combos, stakes:pin.rows.map(r => r.stake), slotTiers:id === "tansho" ? null : pin.rows.map(r => r.tier) };
+    return { btId:id, combos, stakes:pin.rows.map(r => r.stake) };
   };
   const shown = MIX_TYPES.filter(t => types.includes(t.id))
     .map(t => fromPin(t.id) || planned?.plans.find(x => x.btId === t.id)).filter(Boolean);
@@ -407,7 +396,7 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
   const pinAll = () => {
     const next = {};
     for (const pl of result?.plans ?? []) next[pl.btId] = { sig:sigOf(pl.btId), rows:pl.combos.map((c, i) => ({
-      nums:c.map(h => h.num), stake:pl.stakes[i], tier:pl.slotTiers ? pl.slotTiers[i] : null })) };
+      nums:c.map(h => h.num), stake:pl.stakes[i] })) };
     return next;
   };
   // いま表示している内容を固定して、1点だけを書き換える
@@ -433,7 +422,7 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
     if (add || (d < 0 && pinned)) {
       const next = pinAll();
       const rows = next[id]?.rows ?? [];
-      next[id] = { sig:sigOf(id), rows:add ? [...rows, { nums:add.combo.map(h => h.num), stake:100, tier:tiers[id] }] : rows.slice(0, -1) };
+      next[id] = { sig:sigOf(id), rows:add ? [...rows, { nums:add.combo.map(h => h.num), stake:100 }] : rows.slice(0, -1) };
       setPins(next);
       return;
     }
@@ -485,8 +474,8 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
                   <button style={{ ...stepBtn, opacity:canInc(t.id) ? 1 : 0.35 }} disabled={!canInc(t.id)} onClick={() => step(t.id, 1)} aria-label={`${typeName(t.id)}の点数を増やす`}>＋</button>
                   <span style={{ display:"flex", gap:4, marginLeft:"auto" }} role="group" aria-label={`${typeName(t.id)}の案`}>
                     {TIER_NAMES.map(n => (
-                      <button key={n} style={{ ...btn(pl ? pl.slotTiers.every(x => x === n) : tiers[t.id] === n, "#1e40af"), padding:"4px 10px", fontSize:12 }}
-                        onClick={() => { unpin(t.id); setTiers(v => ({ ...v, [t.id]: n })); }} aria-pressed={pl ? pl.slotTiers.every(x => x === n) : tiers[t.id] === n}
+                      <button key={n} style={{ ...btn(tiers[t.id] === n, "#1e40af"), padding:"4px 10px", fontSize:12 }}
+                        onClick={() => { unpin(t.id); setTiers(v => ({ ...v, [t.id]: n })); }} aria-pressed={tiers[t.id] === n}
                         aria-label={`${typeName(t.id)}を${n}案にする`}>{n}</button>
                     ))}
                   </span>
@@ -496,8 +485,7 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
             </div>
             {sk && <div style={{ fontSize:12, color:"#b45309", marginTop:6 }}>{sk.reason}。{sk.reason === "予算が足りません" ? "予算を増やすか、券種を減らしてください。" : "案を変えてください。"}</div>}
             {pl && pl.combos.map((c, j) => {
-              const base = betBase(0, c, pl.btId, model);
-              const est = base.oddsEst, odds = Number(base.resultOdds);
+              const odds = oddsOf(c, pl.btId), est = pl.btId !== "tansho";
               const isOpen = openAlt && openAlt.btId === pl.btId && openAlt.j === j;
               // 入れ替え候補は、案に関係なく全部（オッズの低い順）
               const alts = pl.btId === "tansho" ? [] : allAlternatives(pl.btId, honmei, partners, active, oddsOf)
@@ -669,7 +657,7 @@ const SAVED = loadSaved();
 export default function KeibaApp() {
   const [raceName,      setRaceName]      = useState(SAVED?.raceName ?? "");
   const [oddsTime,      setOddsTime]      = useState(SAVED?.oddsTime ?? null);
-  const [count,         setCount]         = useState(SAVED?.count ?? 8);
+  const [count,         setCount]         = useState(SAVED?.oddsTime ? SAVED.count : 18);   // 表示する馬番の数
   const [horses,        setHorses]        = useState(() => Array.isArray(SAVED?.horses) && SAVED.horses.length === 18 ? SAVED.horses.map(h => h.mark && h.mark !== "◎" ? { ...h, mark:"○" } : h) : makeHorses());
   const [screen,        setScreen]        = useState({ ai:"ai", saved:"saved", bets:"saved" }[SAVED?.screen] ?? "input");
   const [saved,         setSaved]         = useState(SAVED?.saved ?? []);
@@ -689,11 +677,12 @@ export default function KeibaApp() {
 
   const resetAll = useCallback(() => {
     try { localStorage.removeItem(STORAGE_KEY); } catch { /* noop */ }
-    setRaceName(""); setOddsTime(null); setCount(8); setHorses(makeHorses()); setSaved([]);
+    setRaceName(""); setOddsTime(null); setCount(18); setHorses(makeHorses()); setSaved([]);
     setPatternBudget("1000"); setRunBudget(null);
   }, []);
 
-  const active   = useMemo(() => horses.slice(0, count).filter(h => !h.scratched), [horses, count]);   // 取消馬を除く出走馬
+  // 出走馬。取消馬と、何も入力していない行は除く
+  const active   = useMemo(() => horses.slice(0, count).filter(h => !h.scratched && (h.name || h.odds || h.mark)), [horses, count]);
   const setHorseField = useCallback((i, field, val) => {
     setHorses(prev => { const n=[...prev]; n[i]={...n[i],[field]:val}; return n; });
   }, []);
@@ -728,7 +717,6 @@ export default function KeibaApp() {
     setCount(Math.min(18, Math.max(parsed.maxNum, 6)));
     setOddsTime(Date.now());
   }, []);
-  const changeCount = useCallback(v => setCount(v), []);
 
   const saveSet   = (list, axes) => { setRunBudget(null); setScreen("saved"); setSaved(prev => [...prev, {
     id: Date.now(), race: raceName, axes,
@@ -797,7 +785,7 @@ export default function KeibaApp() {
           <>
             <HorseInputTab
               horses={horses} count={count} raceName={raceName}
-              setRaceName={setRaceName} setCount={changeCount}
+              setRaceName={setRaceName}
               setHorseField={setHorseField} toggleMark={toggleMark} onReset={resetAll}
               onImport={importRace} oddsTime={oddsTime}
             />
