@@ -407,60 +407,61 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
     : id === "sanrentan" ? Math.min(12, Math.max(1, partners.length * (partners.length - 1))) : Math.max(1, partners.length);
   const oddsOf = (combo, btId) => Number(betBase(0, combo, btId, model).resultOdds) || null;
   const planned = planMix(types, pts, budget, honmei, partners, active, oddsOf, tiers);
+  // 手で変えたら、その時点の全部の買い目と金額を固定する。ほかの買い目が自動の内容に戻らないようにするため。
+  // 券種の点数・案を変えたときは、その券種だけ自動に戻す。予算・軸・相手・券種の選択が変わったら全部戻す
+  const [pins, setPins] = useState({});      // { btId: { sig, rows:[{ nums, stake, tier }] } }
+  const [openAlt, setOpenAlt] = useState(null);   // { btId, j }
+  const sigOf = id => [pts[id], budget, axisKey, partners.map(h => h.num).join(","), types.join(",")].join("|");
+  const fromPin = id => {
+    const pin = pins[id];
+    if (!pin || pin.sig !== sigOf(id)) return null;
+    const combos = pin.rows.map(r => r.nums.map(n => active.find(h => h.num === n)));
+    if (!combos.every(c => c.every(Boolean))) return null;
+    return { btId:id, combos, stakes:pin.rows.map(r => r.stake), slotTiers:id === "tansho" ? null : pin.rows.map(r => r.tier) };
+  };
+  const shown = MIX_TYPES.filter(t => types.includes(t.id))
+    .map(t => fromPin(t.id) || planned?.plans.find(x => x.btId === t.id)).filter(Boolean);
+  const result = shown.length ? {
+    plans: shown,
+    skipped: (planned?.skipped || []).filter(x => !shown.some(pl => pl.btId === x.btId)),
+    total: shown.reduce((a, pl) => a + pl.stakes.reduce((x, y) => x + y, 0), 0),
+  } : null;
+  const edited = Object.keys(pins).some(id => fromPin(id));
+  // 条件が変わって無効になった固定は捨てる（戻しても復活させない）
+  useEffect(() => {
+    setPins(v => {
+      const keep = {};
+      Object.keys(v).forEach(id => { if (v[id].sig === sigOf(id)) keep[id] = v[id]; });
+      return Object.keys(keep).length === Object.keys(v).length ? v : keep;
+    });
+  }, [JSON.stringify(pts), budget, axisKey, partners.map(h => h.num).join(","), types.join(",")]);
+  const unpin = id => setPins(v => { const n = { ...v }; delete n[id]; return n; });
+  // いま表示している内容を固定して、1点だけを書き換える
+  const editRow = (btId, j, change) => {
+    const next = {};
+    for (const pl of result.plans) next[pl.btId] = { sig:sigOf(pl.btId), rows:pl.combos.map((c, i) => ({
+      nums:c.map(h => h.num), stake:pl.stakes[i], tier:pl.slotTiers ? pl.slotTiers[i] : null })) };
+    next[btId].rows[j] = { ...next[btId].rows[j], ...change };
+    setPins(next);
+  };
+  const addAmount = (pl, j, d) => editRow(pl.btId, j, { stake:Math.max(100, pl.stakes[j] + d) });
+  const swapTo = (btId, j, combo) => { editRow(btId, j, { nums:combo.map(h => h.num) }); setOpenAlt(null); };
+  // 1点だけ案を変える。合う候補があれば、その買い目も入れ替える
+  const setSlotTier = (pl, j, tier) => {
+    const used = new Set(pl.combos.filter((_, i) => i !== j).map(c => c.map(h => h.num).join("-")));
+    const found = tierAlternatives(pl.btId, tier, pl.stakes[j], honmei, partners, active, budget, oddsOf)
+      .find(a => !used.has(a.combo.map(h => h.num).join("-")) && tierLabel(calcPayout(a.odds, pl.stakes[j]), budget) === tier);
+    editRow(pl.btId, j, found ? { tier, nums:found.combo.map(h => h.num) } : { tier });
+  };
   // 点数は、画面に出ている実際の点数を基準に増減する
-  const actualPts = id => planned?.plans.find(x => x.btId === id)?.combos.length ?? 0;
-  const step = (id, d) => setPts(p => ({ ...p, [id]: Math.min(maxPts(id), Math.max(1, actualPts(id) + d)) }));
+  const actualPts = id => result?.plans.find(x => x.btId === id)?.combos.length ?? 0;
+  const step = (id, d) => { unpin(id); setPts(p => ({ ...p, [id]: Math.min(maxPts(id), Math.max(1, actualPts(id) + d)) })); };
   // ＋で本当に1点増えるか（予算や候補の都合で増えないときは押せなくする）
   const canInc = id => {
     const n = actualPts(id);
     if (n < 1 || n >= maxPts(id)) return false;
     const r = planMix(types, { ...pts, [id]: n + 1 }, budget, honmei, partners, active, oddsOf, tiers);
     return (r?.plans.find(x => x.btId === id)?.combos.length ?? 0) > n;
-  };
-  // 入れ替えた買い目。券種の案・点数・予算・軸・相手が変わったら、その券種の入れ替えは無効にする
-  const [swaps, setSwaps] = useState({});
-  const [openAlt, setOpenAlt] = useState(null);   // { btId, j }
-  const sigOf = id => [tiers[id], pts[id], budget, axisKey, partners.map(h => h.num).join(","), types.join(",")].join("|");
-  const swapped = planned && {
-    ...planned,
-    plans: planned.plans.map(pl => {
-      const sw = swaps[pl.btId];
-      if (!sw || sw.sig !== sigOf(pl.btId)) return pl;
-      return { ...pl, combos: pl.combos.map((c, j) => {
-        const nums = sw.map[j];
-        if (!nums) return c;
-        const hs = nums.map(n => active.find(h => h.num === n));
-        return hs.every(Boolean) ? hs : c;
-      }) };
-    }),
-  };
-  // 手で変えた金額。条件が変わった券種は自動配分に戻す
-  const [amounts, setAmounts] = useState({});
-  const amountOf = (pl, j) => (amounts[pl.btId]?.sig === sigOf(pl.btId) ? amounts[pl.btId].map[j] : undefined) ?? pl.stakes[j];
-  const plansWithAmounts = swapped && swapped.plans.map(pl => ({ ...pl, stakes: pl.stakes.map((_, j) => amountOf(pl, j)) }));
-  const result = swapped && { ...swapped, plans: plansWithAmounts,
-    total: plansWithAmounts.reduce((a, pl) => a + pl.stakes.reduce((x, y) => x + y, 0), 0) };
-  const addAmount = (pl, j, d) => setAmounts(v => {
-    const cur = v[pl.btId]?.sig === sigOf(pl.btId) ? v[pl.btId].map : {};
-    return { ...v, [pl.btId]: { sig:sigOf(pl.btId), map:{ ...cur, [j]:Math.max(100, (cur[j] ?? pl.stakes[j]) + d) } } };
-  });
-  const edited = Object.keys(amounts).some(id => amounts[id].sig === sigOf(id));
-  // 条件が変わった券種の入れ替えは捨てる（戻しても復活させない）
-  useEffect(() => {
-    const prune = v => {
-      const keep = {};
-      Object.keys(v).forEach(id => { if (v[id].sig === sigOf(id)) keep[id] = v[id]; });
-      return Object.keys(keep).length === Object.keys(v).length ? v : keep;
-    };
-    setSwaps(prune);
-    setAmounts(prune);
-  }, [JSON.stringify(tiers), JSON.stringify(pts), budget, axisKey, partners.map(h => h.num).join(","), types.join(",")]);
-  const swapTo = (btId, j, combo) => {
-    setSwaps(v => {
-      const cur = v[btId] && v[btId].sig === sigOf(btId) ? v[btId].map : {};
-      return { ...v, [btId]: { sig:sigOf(btId), map:{ ...cur, [j]:combo.map(h => h.num) } } };
-    });
-    setOpenAlt(null);
   };
   const typeName = id => BET_TYPES.find(b => b.id === id).name;
   const sep = id => BET_TYPES.find(b => b.id === id).ordered ? "→" : "-";
@@ -498,7 +499,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                   <span style={{ display:"flex", gap:4, marginLeft:"auto" }} role="group" aria-label={`${typeName(t.id)}の案`}>
                     {TIER_NAMES.map(n => (
                       <button key={n} style={{ ...btn(pl ? pl.slotTiers.every(x => x === n) : tiers[t.id] === n, "#1e40af"), padding:"4px 10px", fontSize:12 }}
-                        onClick={() => setTiers(v => ({ ...v, [t.id]: n }))} aria-pressed={pl ? pl.slotTiers.every(x => x === n) : tiers[t.id] === n}
+                        onClick={() => { unpin(t.id); setTiers(v => ({ ...v, [t.id]: n })); }} aria-pressed={pl ? pl.slotTiers.every(x => x === n) : tiers[t.id] === n}
                         aria-label={`${typeName(t.id)}を${n}案にする`}>{n}</button>
                     ))}
                   </span>
@@ -549,7 +550,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                         {TIER_NAMES.map(n => (
                           <button key={n} style={{ ...btn(myTier === n, "#1e40af"), padding:"3px 10px", fontSize:12 }}
                             aria-pressed={myTier === n} aria-label={`${j + 1}点目を${n}案にする`}
-                            onClick={() => setTiers(v => ({ ...v, [pl.btId]: pl.slotTiers.map((x, i) => i === j ? n : x) }))}>{n}</button>
+                            onClick={() => setSlotTier(pl, j, n)}>{n}</button>
                         ))}
                       </div>
                       {alts.length === 0 && <div style={{ fontSize:12, color:"#94a3b8", marginTop:6 }}>この案で入れ替えられる候補はありません。</div>}
@@ -588,7 +589,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
               {result.total > budget ? `予算を ¥${fmt(result.total - budget)} 超えています` : `残り ¥${fmt(budget - result.total)}`}
             </div>
           )}
-          {edited && <button style={{ ...link, display:"block", marginLeft:"auto", marginBottom:6 }} onClick={() => setAmounts({})}>金額を自動配分に戻す</button>}
+          {edited && <button style={{ ...link, display:"block", marginLeft:"auto", marginBottom:6 }} onClick={() => setPins({})}>自動の買い目と金額に戻す</button>}
           <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"12px 0", borderRadius:8, fontSize:14 }}
             onClick={() => {
               const bets = []; let id = 0;
