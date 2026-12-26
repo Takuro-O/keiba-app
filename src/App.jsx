@@ -152,7 +152,8 @@ const betKey      = b => { const ns = b.combo.map(h => h.num); return `${b.btId}
 const sumStake    = list => list.reduce((s, b) => s + (Number(b.stake) || 0), 0);
 const setSig      = list => list.map(b => `${betKey(b)}@${Number(b.stake)}`).join("|");
 
-function SavedSets({ saved, onApply, estimateFor, onRemove, onAmount, onRemoveBet, total, onNext }) {
+function SavedSets({ saved, onApply, estimateFor, onClear, onAmount, onRemoveBet, total, onNext }) {
+  const [confirm, setConfirm] = useState(false);
   const [copied, setCopied] = useState(false);
   if (!saved.length) return (
     <div style={{ ...CARD, textAlign:"center", padding:32, color:"#94a3b8", fontSize:13 }}>
@@ -160,9 +161,14 @@ function SavedSets({ saved, onApply, estimateFor, onRemove, onAmount, onRemoveBe
     </div>
   );
   const all = saved.flatMap(x => x.bets);
-  const title = (x, i) => `保存${i + 1}${x.race ? ` ${x.race}` : ""}（軸 ${x.axes.map(n => `${n}番`).join("・") || "なし"}）`;
+  // 保存の回は分けずに、券種の順に1つの一覧にする。レースが複数あるときだけレース名で分ける
+  const order = id => MIX_TYPES.findIndex(t => t.id === id);
+  const races = [...new Set(saved.map(x => x.race))];
+  const rowsOf = race => saved.filter(x => x.race === race)
+    .flatMap(x => x.bets.map((b, j) => ({ b, id:x.id, j })))
+    .sort((p, q) => order(p.b.btId) - order(q.b.btId));
   function copyAll() {
-    const text = saved.map((x, i) => [title(x, i), ...x.bets.map(b =>
+    const text = races.map(race => [...(races.length > 1 ? [race || "レース名なし"] : []), ...rowsOf(race).map(({ b }) =>
       `【${betTypeOf(b).name}】 ${betNums(b)}  ¥${Number(b.stake).toLocaleString()}`)].join("\n")).join("\n\n")
       + `\n\n合計: ${all.length}点  ¥${sumStake(all).toLocaleString()}`;
     navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); });
@@ -181,30 +187,30 @@ function SavedSets({ saved, onApply, estimateFor, onRemove, onAmount, onRemoveBe
       {[...new Set(saved.map(x => x.race))].map(race =>
         <Checks key={race} bets={saved.filter(x => x.race === race).flatMap(x => x.bets)}
           onApply={(remove, add) => onApply(race, remove, add)} estimate={add => estimateFor(race, add)} />)}
-      {saved.map((x, i) => (
-        <div key={x.id} style={{ borderTop:"1px solid #f1f5f9", padding:"8px 0" }}>
-          <div style={{ display:"flex", alignItems:"center", gap:6, fontSize:12, fontWeight:700, color:"#475569" }}>
-            <span style={{ flex:1 }}>{title(x, i)}</span>
-            <span>¥{fmt(sumStake(x.bets))}</span>
-            <button style={{ ...btn(false), padding:"3px 8px", fontSize:11 }} onClick={() => onRemove(x.id)} aria-label={`保存${i + 1}を削除`}>削除</button>
-          </div>
-          {x.bets.map((b, j) => (
-            <div key={j} style={{ display:"flex", alignItems:"center", gap:6, fontSize:13, color:"#1e293b", marginTop:6 }}>
+      {races.map(race => (
+        <div key={race} style={{ borderTop:"1px solid #f1f5f9", padding:"6px 0 8px" }}>
+          {races.length > 1 && <div style={{ fontSize:12, fontWeight:700, color:"#475569", marginTop:4 }}>{race || "レース名なし"}</div>}
+          {rowsOf(race).map(({ b, id, j }) => (
+            <div key={`${id}-${j}`} style={{ display:"flex", alignItems:"center", gap:6, fontSize:13, color:"#1e293b", marginTop:6 }}>
               <span style={{ minWidth:48, color:"#64748b" }}>{betTypeOf(b).name}</span>
               <span style={{ flex:1, fontWeight:700 }}>{betNums(b)}</span>
               <button style={{ ...btn(false), padding:"4px 11px", opacity:b.stake > 100 ? 1 : 0.35 }} disabled={b.stake <= 100}
-                onClick={() => onAmount(x.id, j, -100)} aria-label={`保存${i + 1}の${betNums(b)}の金額を減らす`}>−</button>
+                onClick={() => onAmount(id, j, -100)} aria-label={`${betTypeOf(b).name}${betNums(b)}の金額を減らす`}>−</button>
               <span style={{ minWidth:52, textAlign:"center" }}>¥{fmt(b.stake)}</span>
               <button style={{ ...btn(false), padding:"4px 11px" }}
-                onClick={() => onAmount(x.id, j, 100)} aria-label={`保存${i + 1}の${betNums(b)}の金額を増やす`}>＋</button>
+                onClick={() => onAmount(id, j, 100)} aria-label={`${betTypeOf(b).name}${betNums(b)}の金額を増やす`}>＋</button>
               <button style={{ ...btn(false), padding:"4px 9px", color:"#dc2626", marginLeft:6 }}
-                onClick={() => onRemoveBet(x.id, j)} aria-label={`保存${i + 1}の${betNums(b)}を削除`}>×</button>
+                onClick={() => onRemoveBet(id, j)} aria-label={`${betTypeOf(b).name}${betNums(b)}を削除`}>×</button>
             </div>
           ))}
         </div>
       ))}
       <button style={{ ...btn(true, copied ? "#2563eb" : "#475569"), width:"100%", padding:"12px 0", borderRadius:10, marginTop:4 }}
         onClick={copyAll} aria-live="polite">{copied ? "コピーしました" : "保存した分をまとめてコピー"}</button>
+      <button style={{ ...btn(false), width:"100%", padding:"10px 0", borderRadius:10, marginTop:8, color:"#dc2626" }}
+        onClick={() => setConfirm(true)}>保存をすべて削除</button>
+      {confirm && <ConfirmDialog message="保存した買い目をすべて削除します。よろしいですか？"
+        onConfirm={() => { setConfirm(false); onClear(); }} onCancel={() => setConfirm(false)} />}
     </div>
   );
 }
@@ -709,7 +715,7 @@ export default function KeibaApp() {
     id: Date.now(), race: raceName, axes,
     bets: list.map(b => ({ btId:b.btId, stake:Number(b.stake), odds:b.odds, combo:b.combo.map(h => ({ num:h.num, name:h.name })) })),
   }]); };
-  const removeSet = id => setSaved(prev => prev.filter(x => x.id !== id));
+  const clearSaved = () => setSaved([]);
   // 指摘の直し方を反映する。番号は、そのレースの保存分を順に並べたもの
   const applyFix = (race, remove, add) => setSaved(prev => {
     let n = 0;
@@ -743,7 +749,7 @@ export default function KeibaApp() {
   const TABS = [
     { id:"input",   label:"📋 馬入力" },
     { id:"ai",      label:"🛠 買い目を作る" },
-    { id:"saved",   label:`🎯 保存${saved.length ? ` ${saved.length}` : ""}` },
+    { id:"saved",   label:`🎯 保存${saved.length ? ` ${saved.reduce((n, x) => n + x.bets.length, 0)}点` : ""}` },
   ];
 
   return (
@@ -780,7 +786,7 @@ export default function KeibaApp() {
               onClick={() => setScreen("ai")}>買い目を作る →</button>
           </>
         )}
-        {screen==="saved" && <SavedSets saved={saved} onApply={applyFix} estimateFor={estimateFor} onRemove={removeSet} onAmount={changeSavedStake} onRemoveBet={removeSavedBet} total={Number(patternBudget) || 0} onNext={() => setScreen("input")} />}
+        {screen==="saved" && <SavedSets saved={saved} onApply={applyFix} estimateFor={estimateFor} onClear={clearSaved} onAmount={changeSavedStake} onRemoveBet={removeSavedBet} total={Number(patternBudget) || 0} onNext={() => setScreen("input")} />}
         {screen==="ai" && (
           <PatternTab active={active} raceName={raceName} saved={saved} onSave={saveSet} runBudget={runBudget} setRunBudget={setRunBudget}
             patternBudget={patternBudget} setPatternBudget={setPatternBudget}
