@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
+import { checkBets } from "./check.js";
 import { parseShutuba } from "./parse.js";
 import { makeOddsModel } from "./oddsModel.js";
 import { allAlternatives, DEFAULT_TIERS, TIER_NAMES, tierLabel, calcPayout, getMinHorses, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix, toAxes } from "./logic.js";
@@ -103,6 +104,19 @@ function TierBadge({ payout, totalStake }) {
   return <span style={{ ...TIER_STYLE[t], fontSize:11, fontWeight:800, borderRadius:6, padding:"1px 6px", marginLeft:6 }}>{t}</span>;
 }
 
+// 指摘がないときは何も出さない
+const forCheck = b => ({ btId:b.btId, nums:b.combo.map(h => h.num), stake:Number(b.stake), odds:b.odds });
+function Checks({ bets }) {
+  const found = checkBets(bets.map(forCheck));
+  if (!found.length) return null;
+  return (
+    <div style={{ background:"#fffbeb", border:"1px solid #fcd34d", borderRadius:8, padding:"8px 10px", marginBottom:8, fontSize:12, color:"#92400e", lineHeight:1.6, textAlign:"left" }}>
+      <div style={{ fontWeight:800 }}>もったいないかも</div>
+      {found.map(t => <div key={t}>・{t}</div>)}
+    </div>
+  );
+}
+
 /* ================================================================
    SavedSets — 保存した買い目をまとめて見る
 ================================================================ */
@@ -121,7 +135,6 @@ function SavedSets({ saved, onRemove, onAmount, onRemoveBet, total, onNext }) {
     </div>
   );
   const all = saved.flatMap(x => x.bets);
-  const dup = all.length - new Set(saved.flatMap(x => x.bets.map(b => `${x.race}|${betKey(b)}`))).size;
   const title = (x, i) => `保存${i + 1}${x.race ? ` ${x.race}` : ""}（軸 ${x.axes.map(n => `${n}番`).join("・") || "なし"}）`;
   function copyAll() {
     const text = saved.map((x, i) => [title(x, i), ...x.bets.map(b =>
@@ -140,7 +153,8 @@ function SavedSets({ saved, onRemove, onAmount, onRemoveBet, total, onNext }) {
       {total - sumStake(all) >= 100 && (
         <button style={{ ...btn(true), width:"100%", padding:"12px 0", borderRadius:10, marginBottom:10 }} onClick={onNext}>軸を変えて次を作る</button>
       )}
-      {dup > 0 && <div style={{ fontSize:12, color:"#b45309", marginBottom:8 }}>同じ買い目が{dup}点重なっています。</div>}
+      {[...new Set(saved.map(x => x.race))].map(race =>
+        <Checks key={race} bets={saved.filter(x => x.race === race).flatMap(x => x.bets)} />)}
       {saved.map((x, i) => (
         <div key={x.id} style={{ borderTop:"1px solid #f1f5f9", padding:"8px 0" }}>
           <div style={{ display:"flex", alignItems:"center", gap:6, fontSize:12, fontWeight:700, color:"#475569" }}>
@@ -296,7 +310,7 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHors
 /* ================================================================
    MixPlanner — 複数の券種を、役割ごとの比率で予算配分する
 ================================================================ */
-function MixPlanner({ active, model, honmei, partners, budget, remaining, onSave }) {
+function MixPlanner({ active, model, honmei, partners, budget, remaining, savedBets, onSave }) {
   const [types, setTypes] = useState(["wide", "umaren", "sanrentan"]);
   const [pts, setPts] = useState({ ...MIX_MAXPTS });
   const [tiers, setTiers] = useState({ ...DEFAULT_TIERS });
@@ -390,6 +404,7 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, onSave
   const link = { border:"none", background:"none", color:"#2563eb", fontSize:12, fontWeight:700, cursor:"pointer", padding:"4px 2px" };
   const nums = (c, id) => c.map(h => h.num).join(sep(id));
   const names = (c, id) => c.map(h => h.name || `${h.num}番`).join(BET_TYPES.find(x => x.id === id)?.ordered ? "→" : "・");
+  const currentBets = (result?.plans ?? []).flatMap(pl => pl.combos.map((combo, j) => ({ btId:pl.btId, combo, stake:pl.stakes[j], odds:oddsOf(combo, pl.btId) })));
   const totalPts = result ? result.plans.reduce((a, pl) => a + pl.combos.length, 0) : 0;
   return (
     <div style={CARD}>
@@ -497,8 +512,9 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, onSave
           {result.total > remaining && (
             <div style={{ fontSize:12, fontWeight:700, color:"#dc2626", marginBottom:6 }}>合計予算の残り ¥{fmt(remaining)} を超えます。</div>
           )}
+          <div style={{ maxHeight:110, overflowY:"auto" }}><Checks bets={[...savedBets, ...currentBets]} /></div>
           <button style={{ ...btn(true,"#1e40af"), width:"100%", padding:"12px 0", borderRadius:8, fontSize:14 }}
-            onClick={() => onSave(result.plans.flatMap(pl => pl.combos.map((combo, j) => ({ btId:pl.btId, combo, stake:pl.stakes[j] }))), axes.map(h => h.num))}>
+            onClick={() => onSave(currentBets, axes.map(h => h.num))}>
             保存
           </button>
         </div>
@@ -507,7 +523,7 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, onSave
   );
 }
 
-function PatternTab({ active, patternBudget, setPatternBudget, runBudget, setRunBudget, saved, onSave }) {
+function PatternTab({ active, raceName, patternBudget, setPatternBudget, runBudget, setRunBudget, saved, onSave }) {
   const total     = Number(patternBudget) || 0;
   const remaining = total - sumStake(saved.flatMap(x => x.bets));
   // 今回使う額。入力していなければ、合計予算の残りをそのまま使う
@@ -579,7 +595,7 @@ function PatternTab({ active, patternBudget, setPatternBudget, runBudget, setRun
       </div>
 
       {budget >= 100
-        ? <MixPlanner active={active} model={model} honmei={honmei} partners={all_partners} budget={budget} remaining={remaining} onSave={onSave} />
+        ? <MixPlanner active={active} model={model} honmei={honmei} partners={all_partners} budget={budget} remaining={remaining} savedBets={saved.filter(x => x.race === raceName).flatMap(x => x.bets)} onSave={onSave} />
         : <div style={{ ...CARD, textAlign:"center", fontSize:13, color:"#64748b" }}>
             {remaining < 100 ? "合計予算を使い切りました。予算を増やすか、保存を削除してください。" : "今回使う額を100円以上にしてください。"}
           </div>}
@@ -665,7 +681,7 @@ export default function KeibaApp() {
 
   const saveSet   = (list, axes) => { setRunBudget(null); setScreen("saved"); setSaved(prev => [...prev, {
     id: Date.now(), race: raceName, axes,
-    bets: list.map(b => ({ btId:b.btId, stake:Number(b.stake), combo:b.combo.map(h => ({ num:h.num, name:h.name })) })),
+    bets: list.map(b => ({ btId:b.btId, stake:Number(b.stake), odds:b.odds, combo:b.combo.map(h => ({ num:h.num, name:h.name })) })),
   }]); };
   const removeSet = id => setSaved(prev => prev.filter(x => x.id !== id));
   const changeSavedStake = (id, j, d) => setSaved(prev => prev.map(x => x.id !== id ? x
@@ -717,7 +733,7 @@ export default function KeibaApp() {
         )}
         {screen==="saved" && <SavedSets saved={saved} onRemove={removeSet} onAmount={changeSavedStake} onRemoveBet={removeSavedBet} total={Number(patternBudget) || 0} onNext={() => setScreen("input")} />}
         {screen==="ai" && (
-          <PatternTab active={active} saved={saved} onSave={saveSet} runBudget={runBudget} setRunBudget={setRunBudget}
+          <PatternTab active={active} raceName={raceName} saved={saved} onSave={saveSet} runBudget={runBudget} setRunBudget={setRunBudget}
             patternBudget={patternBudget} setPatternBudget={setPatternBudget}
             
           />
