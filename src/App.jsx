@@ -113,7 +113,7 @@ const betKey      = b => { const ns = b.combo.map(h => h.num); return `${b.btId}
 const sumStake    = list => list.reduce((s, b) => s + (Number(b.stake) || 0), 0);
 const setSig      = list => list.map(b => `${betKey(b)}@${Number(b.stake)}`).join("|");
 
-function SavedSets({ saved, onRemove, total, onNext }) {
+function SavedSets({ saved, onRemove, onAmount, onRemoveBet, total, onNext }) {
   const [copied, setCopied] = useState(false);
   if (!saved.length) return (
     <div style={{ ...CARD, textAlign:"center", padding:32, color:"#94a3b8", fontSize:13 }}>
@@ -149,10 +149,16 @@ function SavedSets({ saved, onRemove, total, onNext }) {
             <button style={{ ...btn(false), padding:"3px 8px", fontSize:11 }} onClick={() => onRemove(x.id)} aria-label={`保存${i + 1}を削除`}>削除</button>
           </div>
           {x.bets.map((b, j) => (
-            <div key={j} style={{ display:"flex", gap:8, fontSize:13, color:"#1e293b", marginTop:3 }}>
+            <div key={j} style={{ display:"flex", alignItems:"center", gap:6, fontSize:13, color:"#1e293b", marginTop:6 }}>
               <span style={{ minWidth:48, color:"#64748b" }}>{betTypeOf(b).name}</span>
               <span style={{ flex:1, fontWeight:700 }}>{betNums(b)}</span>
-              <span>¥{fmt(b.stake)}</span>
+              <button style={{ ...btn(false), padding:"4px 11px", opacity:b.stake > 100 ? 1 : 0.35 }} disabled={b.stake <= 100}
+                onClick={() => onAmount(x.id, j, -100)} aria-label={`保存${i + 1}の${betNums(b)}の金額を減らす`}>−</button>
+              <span style={{ minWidth:52, textAlign:"center" }}>¥{fmt(b.stake)}</span>
+              <button style={{ ...btn(false), padding:"4px 11px" }}
+                onClick={() => onAmount(x.id, j, 100)} aria-label={`保存${i + 1}の${betNums(b)}の金額を増やす`}>＋</button>
+              <button style={{ ...btn(false), padding:"4px 9px", color:"#dc2626", marginLeft:6 }}
+                onClick={() => onRemoveBet(x.id, j)} aria-label={`保存${i + 1}の${betNums(b)}を削除`}>×</button>
             </div>
           ))}
         </div>
@@ -662,6 +668,12 @@ export default function KeibaApp() {
     bets: list.map(b => ({ btId:b.btId, stake:Number(b.stake), combo:b.combo.map(h => ({ num:h.num, name:h.name })) })),
   }]); };
   const removeSet = id => setSaved(prev => prev.filter(x => x.id !== id));
+  const changeSavedStake = (id, j, d) => setSaved(prev => prev.map(x => x.id !== id ? x
+    : { ...x, bets:x.bets.map((b, i) => i === j ? { ...b, stake:Math.max(100, b.stake + d) } : b) }));
+  // 最後の1点を消したら、その保存ごとなくす
+  const removeSavedBet = (id, j) => setSaved(prev => prev
+    .map(x => x.id !== id ? x : { ...x, bets:x.bets.filter((_, i) => i !== j) })
+    .filter(x => x.bets.length > 0));
 
   const TABS = [
     { id:"input",   label:"📋 馬入力" },
@@ -703,7 +715,7 @@ export default function KeibaApp() {
               onClick={() => setScreen("ai")}>買い目を作る →</button>
           </>
         )}
-        {screen==="saved" && <SavedSets saved={saved} onRemove={removeSet} total={Number(patternBudget) || 0} onNext={() => setScreen("input")} />}
+        {screen==="saved" && <SavedSets saved={saved} onRemove={removeSet} onAmount={changeSavedStake} onRemoveBet={removeSavedBet} total={Number(patternBudget) || 0} onNext={() => setScreen("input")} />}
         {screen==="ai" && (
           <PatternTab active={active} saved={saved} onSave={saveSet} runBudget={runBudget} setRunBudget={setRunBudget}
             patternBudget={patternBudget} setPatternBudget={setPatternBudget}
