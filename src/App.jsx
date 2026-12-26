@@ -323,7 +323,6 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, onSave
     skipped: (planned?.skipped || []).filter(x => !shown.some(pl => pl.btId === x.btId)),
     total: shown.reduce((a, pl) => a + pl.stakes.reduce((x, y) => x + y, 0), 0),
   } : null;
-  const edited = Object.keys(pins).some(id => fromPin(id));
   // 条件が変わって無効になった固定は捨てる（戻しても復活させない）
   useEffect(() => {
     setPins(v => {
@@ -463,7 +462,6 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, onSave
               {result.total > budget ? `予算を ¥${fmt(result.total - budget)} 超えています` : `残り ¥${fmt(budget - result.total)}`}
             </div>
           )}
-          {edited && <button style={{ ...link, display:"block", marginLeft:"auto", marginBottom:6 }} onClick={() => setPins({})}>自動の買い目と金額に戻す</button>}
           {result.total > remaining && (
             <div style={{ fontSize:12, fontWeight:700, color:"#dc2626", marginBottom:6 }}>合計予算の残り ¥{fmt(remaining)} を超えます。</div>
           )}
