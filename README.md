@@ -28,8 +28,13 @@ npm test        # 自動テスト（取り込み・オッズ推定・予算配�
 ```
 
 ## 構成
-- `src/App.jsx` — 画面とロジック本体
+- `src/App.jsx` — 全体の状態と、タブの切り替え
+- `src/components/` — 画面（馬入力・買い目を作る・保存）と共通の部品
 - `src/theme.js` — 色と、共通の見た目（色を変えるときはここ）
+- `src/usePlanEdits.js`、`src/pins.js` — 手で直した買い目の固定
+- `src/bets.js` — 馬券の種類と、買い目の小さな道具
+- `src/buy.js` — 買い方（ながし・ボックス・フォーメーション）のまとめ
+- `src/check.js` — もったいない買い方の指摘
 - `src/parse.js` — 出馬表の貼り付けテキストの解析
 - `src/oddsModel.js` — 単勝オッズからの推定オッズ
 - `src/logic.js` — 券種ミックスの計算（相手のずらし方、予算配分）

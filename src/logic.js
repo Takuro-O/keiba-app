@@ -217,3 +217,13 @@ export function tierLabel(payout, totalStake) {
   if (r >= 1) return "梅";
   return "元割れ";
 }
+
+/** 券種ごとに選べる点数の上限。n は相手の頭数、two は2頭軸 */
+export function maxPoints(btId, n, two) {
+  const cap = (limit, x) => Math.min(limit, Math.max(1, x));
+  if (btId === "tansho") return two ? 2 : 1;
+  if (btId === "sanrenpuku") return cap(10, two ? n : n * (n - 1) / 2);
+  if (btId === "sanrentan") return cap(12, two ? n * 6 : n * (n - 1));
+  if (two) return (btId === "umatan" ? 2 : 1) + n * 2;
+  return Math.max(1, n);
+}

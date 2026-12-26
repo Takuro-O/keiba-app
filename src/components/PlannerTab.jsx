@@ -1,9 +1,10 @@
 // 買い目を作るタブ
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { C, INP, CARD, btn } from "../theme.js";
 import { makeOddsModel } from "../oddsModel.js";
-import { allAlternatives, DEFAULT_TIERS, TIER_NAMES, tierLabel, calcPayout, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix, toAxes } from "../logic.js";
+import { allAlternatives, DEFAULT_TIERS, TIER_NAMES, tierLabel, calcPayout, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix, toAxes, maxPoints } from "../logic.js";
 import { fmt, BET_TYPES, comboOdds, sumStake } from "../bets.js";
+import { usePlanEdits } from "../usePlanEdits.js";
 import { TierBadge, Checks } from "./common.jsx";
 
 /* ================================================================
@@ -16,54 +17,13 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
   const toggle = id => setTypes(t => t.includes(id) ? t.filter(x => x !== id) : [...t, id]);
   const axes = toAxes(honmei), two = axes.length === 2;
   const axisKey = axes.map(h => h.num).join(",");
-  const maxPts = id => two
-    ? (id === "tansho" ? 2 : id === "sanrenpuku" ? Math.min(10, Math.max(1, partners.length))
-      : id === "sanrentan" ? Math.min(12, Math.max(1, partners.length * 6)) : (id === "umatan" ? 2 : 1) + partners.length * 2)
-    : id === "tansho" ? 1 : id === "sanrenpuku" ? Math.min(10, Math.max(1, partners.length * (partners.length - 1) / 2))
-    : id === "sanrentan" ? Math.min(12, Math.max(1, partners.length * (partners.length - 1))) : Math.max(1, partners.length);
+  const maxPts = id => maxPoints(id, partners.length, two);
   const oddsOf = (combo, btId) => comboOdds(combo, btId, model);
   const planned = planMix(types, pts, budget, honmei, partners, active, oddsOf, tiers);
-  // 手で変えたら、その時点の全部の買い目と金額を固定する。ほかの買い目が自動の内容に戻らないようにするため。
-  // 券種の点数・案を変えたときは、その券種だけ自動に戻す。予算・軸・相手・券種の選択が変わったら全部戻す
-  const [pins, setPins] = useState({});      // { btId: { sig, rows:[{ nums, stake }] } }
   const [openAlt, setOpenAlt] = useState(null);   // { btId, j }
+  // 券種の点数・案を変えたときは、その券種だけ自動に戻す。予算・軸・相手・券種の選択が変わったら全部戻す
   const sigOf = id => [pts[id], budget, axisKey, partners.map(h => h.num).join(","), types.join(",")].join("|");
-  const fromPin = id => {
-    const pin = pins[id];
-    if (!pin || pin.sig !== sigOf(id)) return null;
-    const combos = pin.rows.map(r => r.nums.map(n => active.find(h => h.num === n)));
-    if (!combos.every(c => c.every(Boolean))) return null;
-    return { btId:id, combos, stakes:pin.rows.map(r => r.stake) };
-  };
-  const shown = MIX_TYPES.filter(t => types.includes(t.id))
-    .map(t => fromPin(t.id) || planned?.plans.find(x => x.btId === t.id)).filter(Boolean);
-  const result = shown.length ? {
-    plans: shown,
-    skipped: (planned?.skipped || []).filter(x => !shown.some(pl => pl.btId === x.btId)),
-    total: shown.reduce((a, pl) => a + pl.stakes.reduce((x, y) => x + y, 0), 0),
-  } : null;
-  // 条件が変わって無効になった固定は捨てる（戻しても復活させない）
-  useEffect(() => {
-    setPins(v => {
-      const keep = {};
-      Object.keys(v).forEach(id => { if (v[id].sig === sigOf(id)) keep[id] = v[id]; });
-      return Object.keys(keep).length === Object.keys(v).length ? v : keep;
-    });
-  }, [JSON.stringify(pts), budget, axisKey, partners.map(h => h.num).join(","), types.join(",")]);
-  const unpin = id => setPins(v => { const n = { ...v }; delete n[id]; return n; });
-  // いま表示している内容を固定するための写し
-  const pinAll = () => {
-    const next = {};
-    for (const pl of result?.plans ?? []) next[pl.btId] = { sig:sigOf(pl.btId), rows:pl.combos.map((c, i) => ({
-      nums:c.map(h => h.num), stake:pl.stakes[i] })) };
-    return next;
-  };
-  // いま表示している内容を固定して、1点だけを書き換える
-  const editRow = (btId, j, change) => {
-    const next = pinAll();
-    next[btId].rows[j] = { ...next[btId].rows[j], ...change };
-    setPins(next);
-  };
+  const { result, isPinned, editRow, addRow, removeLastRow, unpin } = usePlanEdits({ planned, types, active, sigOf });
   const addAmount = (pl, j, d) => editRow(pl.btId, j, { stake:Math.max(100, pl.stakes[j] + d) });
   const swapTo = (btId, j, combo) => { editRow(btId, j, { nums:combo.map(h => h.num) }); setOpenAlt(null); };
   // 点数は、画面に出ている実際の点数を基準に増減する
@@ -77,14 +37,8 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
   };
   const step = (id, d) => {
     const add = d > 0 ? nextPoint(id) : null;
-    const pinned = fromPin(id);
-    if (add || (d < 0 && pinned)) {
-      const next = pinAll();
-      const rows = next[id]?.rows ?? [];
-      next[id] = { sig:sigOf(id), rows:add ? [...rows, { nums:add.combo.map(h => h.num), stake:100 }] : rows.slice(0, -1) };
-      setPins(next);
-      return;
-    }
+    if (add) return addRow(id, { nums:add.combo.map(h => h.num), stake:100 });
+    if (d < 0 && isPinned(id)) return removeLastRow(id);
     // 残りがないときは、その券種の枠の中で点数を組み直す
     unpin(id);
     setPts(p => ({ ...p, [id]: Math.min(maxPts(id), Math.max(1, actualPts(id) + d)) }));
