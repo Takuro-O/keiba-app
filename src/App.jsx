@@ -106,13 +106,38 @@ function TierBadge({ payout, totalStake }) {
 
 // 指摘がないときは何も出さない
 const forCheck = b => ({ btId:b.btId, nums:b.combo.map(h => h.num), stake:Number(b.stake), odds:b.odds });
-function Checks({ bets }) {
+// onApply があれば、指摘ごとに「採用」ボタンを出す。estimate は置き換え先の目安オッズ
+function Checks({ bets, onApply, estimate }) {
   const found = checkBets(bets.map(forCheck));
   if (!found.length) return null;
   return (
     <div style={{ background:"#fffbeb", border:"1px solid #fcd34d", borderRadius:8, padding:"8px 10px", marginBottom:8, fontSize:12, color:"#92400e", lineHeight:1.6, textAlign:"left" }}>
       <div style={{ fontWeight:800 }}>もったいないかも</div>
-      {found.map(t => <div key={t}>・{t}</div>)}
+      {found.map(f => {
+        const add = f.fix.add;
+        // 券種が変わる置き換えは、払戻の目安を前後で並べる
+        const swap = add && add.btId !== bets[f.fix.remove[0]].btId;
+        const odds = swap && estimate ? estimate(add) : null;
+        const before = swap ? f.fix.remove.map(i => bets[i]).filter(b => b.odds > 0).map(b => calcPayout(b.odds, b.stake)) : [];
+        return (
+          <div key={f.text} style={{ marginTop:4 }}>
+            <div>・{f.text}</div>
+            {onApply && (
+              <div style={{ display:"flex", alignItems:"center", gap:8, marginTop:2 }}>
+                <span style={{ flex:1, color:"#475569" }}>
+                  {f.how}
+                  {swap && (odds && before.length
+                    ? `（目安の払戻 ¥${fmt(Math.min(...before))}〜${fmt(Math.max(...before))} → ¥${fmt(calcPayout(odds, add.stake))}）`
+                    : "（払戻額は変わります）")}
+                </span>
+                <button style={{ ...btn(true,"#b45309"), padding:"4px 12px", fontSize:12 }}
+                  onClick={() => onApply(f.fix.remove, add && { ...add, odds:swap ? odds ?? undefined : add.odds })} aria-label={`採用する：${f.text}`}>採用する</button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {!onApply && <div style={{ color:"#475569", marginTop:4 }}>保存すると、保存タブの「採用する」で直せます。</div>}
     </div>
   );
 }
@@ -127,7 +152,7 @@ const betKey      = b => { const ns = b.combo.map(h => h.num); return `${b.btId}
 const sumStake    = list => list.reduce((s, b) => s + (Number(b.stake) || 0), 0);
 const setSig      = list => list.map(b => `${betKey(b)}@${Number(b.stake)}`).join("|");
 
-function SavedSets({ saved, onRemove, onAmount, onRemoveBet, total, onNext }) {
+function SavedSets({ saved, onApply, estimateFor, onRemove, onAmount, onRemoveBet, total, onNext }) {
   const [copied, setCopied] = useState(false);
   if (!saved.length) return (
     <div style={{ ...CARD, textAlign:"center", padding:32, color:"#94a3b8", fontSize:13 }}>
@@ -154,7 +179,8 @@ function SavedSets({ saved, onRemove, onAmount, onRemoveBet, total, onNext }) {
         <button style={{ ...btn(true), width:"100%", padding:"12px 0", borderRadius:10, marginBottom:10 }} onClick={onNext}>軸を変えて次を作る</button>
       )}
       {[...new Set(saved.map(x => x.race))].map(race =>
-        <Checks key={race} bets={saved.filter(x => x.race === race).flatMap(x => x.bets)} />)}
+        <Checks key={race} bets={saved.filter(x => x.race === race).flatMap(x => x.bets)}
+          onApply={(remove, add) => onApply(race, remove, add)} estimate={add => estimateFor(race, add)} />)}
       {saved.map((x, i) => (
         <div key={x.id} style={{ borderTop:"1px solid #f1f5f9", padding:"8px 0" }}>
           <div style={{ display:"flex", alignItems:"center", gap:6, fontSize:12, fontWeight:700, color:"#475569" }}>
@@ -684,6 +710,29 @@ export default function KeibaApp() {
     bets: list.map(b => ({ btId:b.btId, stake:Number(b.stake), odds:b.odds, combo:b.combo.map(h => ({ num:h.num, name:h.name })) })),
   }]); };
   const removeSet = id => setSaved(prev => prev.filter(x => x.id !== id));
+  // 指摘の直し方を反映する。番号は、そのレースの保存分を順に並べたもの
+  const applyFix = (race, remove, add) => setSaved(prev => {
+    let n = 0;
+    return prev.map(x => {
+      if (x.race !== race) return x;
+      const bets = x.bets.flatMap(b => {
+        const i = n++;
+        if (!remove.includes(i)) return [b];
+        if (!add || i !== remove[0]) return [];
+        const combo = add.nums.map(num => ({ num, name:x.bets.flatMap(y => y.combo).find(h => h.num === num)?.name ?? "" }));
+        return [{ btId:add.btId, stake:add.stake, odds:add.odds, combo }];
+      });
+      return { ...x, bets };
+    }).filter(x => x.bets.length > 0);
+  });
+  // 置き換え先の目安オッズ。いま取り込んでいるレースの馬と一致するときだけ出す
+  const estimateFor = (race, add) => {
+    if (race !== raceName) return null;
+    const names = new Map(saved.filter(x => x.race === race).flatMap(x => x.bets.flatMap(b => b.combo)).map(h => [h.num, h.name]));
+    const combo = add.nums.map(n => active.find(h => h.num === n && h.name === names.get(n)));
+    if (!combo.every(Boolean)) return null;
+    return makeOddsModel(active)?.(combo, add.btId)?.mid ?? null;
+  };
   const changeSavedStake = (id, j, d) => setSaved(prev => prev.map(x => x.id !== id ? x
     : { ...x, bets:x.bets.map((b, i) => i === j ? { ...b, stake:Math.max(100, b.stake + d) } : b) }));
   // 最後の1点を消したら、その保存ごとなくす
@@ -731,7 +780,7 @@ export default function KeibaApp() {
               onClick={() => setScreen("ai")}>買い目を作る →</button>
           </>
         )}
-        {screen==="saved" && <SavedSets saved={saved} onRemove={removeSet} onAmount={changeSavedStake} onRemoveBet={removeSavedBet} total={Number(patternBudget) || 0} onNext={() => setScreen("input")} />}
+        {screen==="saved" && <SavedSets saved={saved} onApply={applyFix} estimateFor={estimateFor} onRemove={removeSet} onAmount={changeSavedStake} onRemoveBet={removeSavedBet} total={Number(patternBudget) || 0} onNext={() => setScreen("input")} />}
         {screen==="ai" && (
           <PatternTab active={active} raceName={raceName} saved={saved} onSave={saveSet} runBudget={runBudget} setRunBudget={setRunBudget}
             patternBudget={patternBudget} setPatternBudget={setPatternBudget}
