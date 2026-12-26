@@ -175,3 +175,35 @@ describe("1点ずつ案を変える", () => {
     expect(p.total).toBeLessThanOrEqual(1000);
   });
 });
+
+describe("2頭軸", () => {
+  const axes = [byNum(12), byNum(3)];
+  const others = [1, 9, 10].map(byNum);
+  const model = makeOddsModel(active);
+  const oddsOf = (combo, btId) => (btId === "tansho" ? Number(combo[0].odds) : model(combo, btId)?.mid ?? null);
+  const hasBoth = c => [12, 3].every(n => c.some(h => h.num === n));
+  const all = ["tansho", "wide", "umaren", "umatan", "sanrenpuku", "sanrentan"];
+
+  it("三連系は、どの買い目にも軸2頭が入り、重複しない", () => {
+    for (const odds of [null, oddsOf]) {
+      const p = planMix(["sanrenpuku", "sanrentan"], { ...MIX_MAXPTS }, 3000, axes, others, active, odds,
+        { sanrenpuku:"松", sanrentan:"松" });
+      expect(p.plans.length).toBe(2);
+      for (const pl of p.plans) {
+        expect(pl.combos.every(hasBoth)).toBe(true);
+        expect(new Set(pl.combos.map(c => c.map(h => h.num).join("-"))).size).toBe(pl.combos.length);
+      }
+    }
+  });
+  it("馬連は、軸どうしの組が先頭。馬単は表裏", () => {
+    expect(mixCombos("umaren", axes, others, { umaren:1 })[0].map(h => h.num)).toEqual([12, 3]);
+    expect(mixCombos("umatan", axes, others, { umatan:2 }).map(c => c.map(h => h.num))).toEqual([[12, 3], [3, 12]]);
+  });
+  it("相手が1頭でも三連複が組める", () => {
+    const p = planMix(["sanrenpuku"], { ...MIX_MAXPTS }, 1000, axes, others.slice(0, 1), active, null);
+    expect(p.plans[0].combos.length).toBe(1);
+  });
+  it("全券種でも、合計は予算以内", () => {
+    for (const b of [1000, 3000, 5000]) expect(planMix(all, { ...MIX_MAXPTS }, b, axes, others, active, oddsOf).total).toBeLessThanOrEqual(b);
+  });
+});

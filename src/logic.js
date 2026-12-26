@@ -36,7 +36,30 @@ export const TIER_WEIGHT = [0.4, 0.3, 0.3];
 export const TIER_NAME   = ["的中重視", "中間", "高配当"];
 export const MIX_MAXPTS  = { tansho:1, wide:2, umaren:1, umatan:2, sanrenpuku:3, sanrentan:3 };
 
-export function mixCombos(btId, honmei, partners, pts) {
+// 軸は1頭か2頭。馬1頭をそのまま渡しても、配列で渡してもよい
+export const toAxes = honmei => [].concat(honmei ?? []).slice(0, 2);
+
+/** 2頭軸の買い目。2頭の組を先頭に、相手の順に並べる。三連系は必ず2頭とも入る */
+function twoAxisCombos(btId, [a, b], pool) {
+  const xs = pool.filter(x => x.num !== a.num && x.num !== b.num);
+  if (btId === "tansho") return [[a], [b]];
+  if (btId === "wide" || btId === "umaren" || btId === "umatan") {
+    const pair = btId === "umatan" ? [[a, b], [b, a]] : [[a, b]];
+    return [...pair, ...xs.flatMap(x => [[a, x], [b, x]])];
+  }
+  if (btId === "sanrenpuku") return xs.map(x => [a, b, x]);
+  if (btId === "sanrentan") {
+    // 軸2頭が1・2着の形を先に、そのあと軸が3着に回る形
+    const orders = [x => [a, b, x], x => [b, a, x], x => [a, x, b], x => [b, x, a], x => [x, a, b], x => [x, b, a]];
+    return orders.flatMap(f => xs.map(f));
+  }
+  return [];
+}
+
+export function mixCombos(btId, honmeiOrAxes, partners, pts) {
+  const axes = toAxes(honmeiOrAxes);
+  if (axes.length === 2) return twoAxisCombos(btId, axes, partners).slice(0, btId === "tansho" ? 2 : pts[btId]);
+  const honmei = axes[0];
   // ◎=軸。相手は ○の馬、足りなければオッズ順の馬を、券種ごとにずらして使う（同じ相手に集中させない）
   const P = partners, k = pts[btId];
   if (btId === "tansho") return [[honmei]];
@@ -72,7 +95,10 @@ function tierScore(tier, odds, stake, budget) {
   return m >= 9 ? odds : null;                                  // 9倍以上のうち、当たりやすい順
 }
 
-function candidates(btId, honmei, pool) {
+function candidates(btId, honmeiOrAxes, pool) {
+  const axes = toAxes(honmeiOrAxes);
+  if (axes.length === 2) return twoAxisCombos(btId, axes, pool);
+  const honmei = axes[0];
   if (btId === "tansho") return [[honmei]];
   if (btId === "wide" || btId === "umaren" || btId === "umatan") return pool.map(x => [honmei, x]);
   if (btId === "sanrenpuku") return combinations(pool.slice(0, 8), 2).map(([a, b]) => [honmei, a, b]);
@@ -81,8 +107,9 @@ function candidates(btId, honmei, pool) {
 
 /** 相手の候補: 印のある相手を先に、残りの馬は単勝オッズの低い順 */
 export function otherHorses(honmei, partners, active) {
+  const axisNums = toAxes(honmei).map(h => h.num);
   return [...partners, ...active
-    .filter(h => h.num !== honmei.num && !partners.some(p => p.num === h.num))
+    .filter(h => !axisNums.includes(h.num) && !partners.some(p => p.num === h.num))
     .sort((a, b) => Number(a.odds) - Number(b.odds))];
 }
 
@@ -174,9 +201,11 @@ function pickTier(btId, tier, k, stake, honmei, partners, others, budget, oddsOf
  * 戻り値: { plans, total, skipped } 。組めなかった券種は skipped に入る
  */
 export function planMix(types, pts, budget, honmei, partners, active, oddsOf = null, tiers = DEFAULT_TIERS) {
+  const axes = toAxes(honmei), two = axes.length === 2;
+  const legs2 = id => id === "umaren" || id === "wide" || id === "umatan";
   const usable = MIX_TYPES.filter(t => types.includes(t.id) && active.length >= getMinHorses(t.id)
-    && (t.id === "tansho" || (t.id === "umaren" || t.id === "wide" || t.id === "umatan" ? partners.length >= 1 : partners.length >= 2)));
-  if (!honmei || usable.length === 0) return null;
+    && (t.id === "tansho" || (legs2(t.id) ? two || partners.length >= 1 : partners.length >= (two ? 1 : 2))));
+  if (!axes.length || usable.length === 0) return null;
   const tierCount = [0, 0, 0]; usable.forEach(t => tierCount[t.tier]++);
   const w = usable.map(t => TIER_WEIGHT[t.tier] / tierCount[t.tier]);
   const wsum = w.reduce((a, b) => a + b, 0);
@@ -184,12 +213,14 @@ export function planMix(types, pts, budget, honmei, partners, active, oddsOf = n
   const plans = [], skipped = [], usedWide = new Set();
   usable.forEach((t, i) => {
     const typeBudget = budget * w[i] / wsum;
-    const kMax = Math.min(pts[t.id], Math.floor(typeBudget / 100));
+    // 2頭軸の単勝は、軸の2頭を1点ずつ
+    const want_pts = two && t.id === "tansho" ? 2 : pts[t.id];
+    const kMax = Math.min(want_pts, Math.floor(typeBudget / 100));
     if (kMax < 1) { skipped.push({ btId:t.id, reason:"予算が足りません" }); return; }
     let combos = null, tier = null, slotTiers = null, mixedStakes = null;
     if (oddsOf && t.id !== "tansho") {
       const want = tiers[t.id] || DEFAULT_TIERS[t.id];
-      const avoid = t.id === "umaren" ? usedWide : new Set();
+      const avoid = t.id === "umaren" && !two ? usedWide : new Set();   // 2頭軸は軸どうしの組を重ねてよい
       if (sameTier(want)) {
         tier = slotTier(want, 0);
         for (let k = kMax; k >= 1 && !combos; k--) {

@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { parseShutuba } from "./parse.js";
 import { makeOddsModel } from "./oddsModel.js";
-import { tierAlternatives, DEFAULT_TIERS, TIER_NAMES, tierLabel, calcPayout, getMinHorses, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix } from "./logic.js";
+import { tierAlternatives, DEFAULT_TIERS, TIER_NAMES, tierLabel, calcPayout, getMinHorses, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix, toAxes } from "./logic.js";
 
 /* ================================================================
    PURE HELPERS
@@ -13,7 +13,7 @@ const clampStake = v => Math.max(100, Math.floor(Number(v) / 100) * 100) || 100;
 /* ================================================================
    DOMAIN CONSTANTS
 ================================================================ */
-// ◎は軸（1頭だけ）/ ○は相手に入れたい馬（何頭でも）
+// ◎は軸（2頭まで）/ ○は相手に入れたい馬（何頭でも）
 const MARKS      = ["◎", "○"];
 const MARK_COLOR = { "◎":"#dc2626","○":"#2563eb" };
 const MARK_BG    = { "◎":"#fee2e2","○":"#dbeafe" };
@@ -244,7 +244,7 @@ function HorseInputTab({ horses, count, raceName, setRaceName, setCount, setHors
           </div>
         ))}
         <div style={{ marginTop:8, fontSize:11, color:"#94a3b8" }}>
-          ◎は軸にする馬で1頭だけです。○は相手に入れたい馬で、何頭でも付けられます。入力は自動で保存されます。
+          ◎は軸にする馬で、2頭まで付けられます。2頭付けると2頭軸になります。○は相手に入れたい馬で、何頭でも付けられます。入力は自動で保存されます。
         </div>
       </div>
 
@@ -295,7 +295,7 @@ function BetsTab({ bets, settingsDirty, designResult, bt, axisNums, totalStake, 
           <div>
             <div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>馬券種</div>
             <div style={{ fontWeight:800, fontSize:18 }}>{mixed ? `${typeIds.length}券種` : bt.name}</div>
-            <div style={{ fontSize:11, opacity:0.7 }}>{mixed ? typeIds.map(id => BET_TYPES.find(x => x.id === id).name).join("・") : (bt.legs > 1 ? "1頭軸流し" : "印の馬すべて")}</div>
+            <div style={{ fontSize:11, opacity:0.7 }}>{mixed ? typeIds.map(id => BET_TYPES.find(x => x.id === id).name).join("・") : (bt.legs > 1 ? (axisNums.size === 2 ? "2頭軸" : "1頭軸流し") : "印の馬すべて")}</div>
           </div>
           <div><div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>点数</div><div style={{ fontWeight:800, fontSize:22 }}>{bets.length}点</div></div>
           <div><div style={{ fontSize:11, opacity:0.8, marginBottom:2 }}>合計投資</div><div style={{ fontWeight:800, fontSize:22 }}>¥{fmt(totalStake)}</div></div>
@@ -398,7 +398,12 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
   const [pts, setPts] = useState({ ...MIX_MAXPTS });
   const [tiers, setTiers] = useState({ ...DEFAULT_TIERS });
   const toggle = id => setTypes(t => t.includes(id) ? t.filter(x => x !== id) : [...t, id]);
-  const maxPts = id => id === "tansho" ? 1 : id === "sanrenpuku" ? Math.min(10, Math.max(1, partners.length * (partners.length - 1) / 2))
+  const axes = toAxes(honmei), two = axes.length === 2;
+  const axisKey = axes.map(h => h.num).join(",");
+  const maxPts = id => two
+    ? (id === "tansho" ? 2 : id === "sanrenpuku" ? Math.min(10, Math.max(1, partners.length))
+      : id === "sanrentan" ? Math.min(12, Math.max(1, partners.length * 6)) : (id === "umatan" ? 2 : 1) + partners.length * 2)
+    : id === "tansho" ? 1 : id === "sanrenpuku" ? Math.min(10, Math.max(1, partners.length * (partners.length - 1) / 2))
     : id === "sanrentan" ? Math.min(12, Math.max(1, partners.length * (partners.length - 1))) : Math.max(1, partners.length);
   const oddsOf = (combo, btId) => Number(betBase(0, combo, btId, model).resultOdds) || null;
   const planned = planMix(types, pts, budget, honmei, partners, active, oddsOf, tiers);
@@ -415,7 +420,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
   // 入れ替えた買い目。券種の案・点数・予算・軸・相手が変わったら、その券種の入れ替えは無効にする
   const [swaps, setSwaps] = useState({});
   const [openAlt, setOpenAlt] = useState(null);   // { btId, j }
-  const sigOf = id => [tiers[id], pts[id], budget, honmei?.num, partners.map(h => h.num).join(","), types.join(",")].join("|");
+  const sigOf = id => [tiers[id], pts[id], budget, axisKey, partners.map(h => h.num).join(","), types.join(",")].join("|");
   const result = planned && {
     ...planned,
     plans: planned.plans.map(pl => {
@@ -436,7 +441,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
       Object.keys(v).forEach(id => { if (v[id].sig === sigOf(id)) keep[id] = v[id]; });
       return Object.keys(keep).length === Object.keys(v).length ? v : keep;
     });
-  }, [JSON.stringify(tiers), JSON.stringify(pts), budget, honmei?.num, partners.map(h => h.num).join(","), types.join(",")]);
+  }, [JSON.stringify(tiers), JSON.stringify(pts), budget, axisKey, partners.map(h => h.num).join(","), types.join(",")]);
   const swapTo = (btId, j, combo) => {
     setSwaps(v => {
       const cur = v[btId] && v[btId].sig === sigOf(btId) ? v[btId].map : {};
@@ -535,7 +540,7 @@ function MixPlanner({ active, model, honmei, partners, budget, adoptPattern }) {
                           <button key={nums(a.combo, pl.btId)}
                             style={{ ...btn(false), padding:"6px 10px", fontSize:12 }}
                             onClick={() => swapTo(pl.btId, j, a.combo)}>
-                            {nums(a.combo, pl.btId)}　{names(a.combo.slice(1), pl.btId)}　約{a.odds}倍
+                            {nums(a.combo, pl.btId)}　{names(a.combo.filter(h => !axes.some(x => x.num === h.num)).length ? a.combo.filter(h => !axes.some(x => x.num === h.num)) : a.combo, pl.btId)}　約{a.odds}倍
                           </button>
                         ))}
                       </div>
@@ -592,11 +597,11 @@ function PatternTab({ active, adoptPattern, patternBudget, setPatternBudget }) {
     honmei_list = sorted.slice(0,1); partner_list = sorted.slice(1,4);
   }
 
-  const honmei = honmei_list[0];
+  const honmei = honmei_list.slice(0, 2);   // 軸（1頭か2頭）
   const marked_partners = partner_list;
   // 相手が4頭に満たないときは、印のない馬を単勝オッズの低い順に補う
-  const filler = honmei
-    ? active.filter(h => h.num !== honmei.num && !marked_partners.some(m => m.num === h.num) && Number(h.odds) >= 1)
+  const filler = honmei.length
+    ? active.filter(h => !honmei.some(a => a.num === h.num) && !marked_partners.some(m => m.num === h.num) && Number(h.odds) >= 1)
         .sort((a, b) => Number(a.odds) - Number(b.odds)).slice(0, Math.max(0, 4 - marked_partners.length))
     : [];
   const all_partners = [...marked_partners, ...filler];
@@ -686,11 +691,17 @@ export default function KeibaApp() {
   }, []);
 
   const toggleMark = useCallback((i, mark) => {
-    setHorses(prev => prev.map((h, j) => {
-      if (j===i) return { ...h, mark: h.mark===mark ? "" : mark };
-      if (mark==="◎" && h.mark==="◎") return { ...h, mark:"" };
-      return h;
-    }));
+    setHorses(prev => {
+      // ◎は2頭まで。3頭目を付けたら、先に付けた方を外す
+      const axes = prev.map((h, j) => ({ h, j })).filter(x => x.h.mark === "◎" && x.j !== i)
+        .sort((a, b) => (a.h.axisAt || 0) - (b.h.axisAt || 0));
+      const drop = mark === "◎" && prev[i].mark !== "◎" && axes.length >= 2 ? axes[0].j : -1;
+      return prev.map((h, j) => {
+        if (j === i) return { ...h, mark: h.mark === mark ? "" : mark, axisAt: Date.now() };
+        if (j === drop) return { ...h, mark:"" };
+        return h;
+      });
+    });
     setSettingsDirty(true);
   }, []);
   const importRace = useCallback(parsed => {
