@@ -27,7 +27,7 @@ export default function BetTypeCard({ btId, plan, skipped, budget, axes, tier, c
         )}
         {plan && btId === "tansho" && <span style={{ marginLeft:"auto", fontWeight:700, fontSize:13 }}>¥{fmt(plan.stakes.reduce((a, b) => a + b, 0))}</span>}
       </div>
-      {skipped && <div style={{ fontSize:12, color:C.warn, marginTop:6 }}>{skipped.reason}。{skipped.reason === "予算が足りません" ? "予算を増やすか、券種を減らしてください。" : "案を変えてください。"}</div>}
+      {skipped && <div style={{ fontSize:12, color:C.warn, marginTop:6 }}>{skipped.reason}。{skipped.reason === "予算が足りません" ? "予算を増やすか、券種を減らしてください。" : "案を変えるか、○を増やしてください。"}</div>}
       {plan && plan.combos.map((combo, j) => {
         const isOpen = openRow && openRow.btId === btId && openRow.j === j;
         // 入れ替え候補は、案に関係なく全部（オッズの低い順）

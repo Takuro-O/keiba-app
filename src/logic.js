@@ -154,10 +154,10 @@ function pickTier(btId, tier, k, stake, honmei, partners, others, budget, oddsOf
  * oddsOf(combo, btId) が渡されたら、案ごとの倍率に合う買い目を選ぶ。なければ相手の印の順に並べる。
  * 戻り値: { plans, total, skipped } 。組めなかった券種は skipped に入る
  */
-export function planMix(types, pts, budget, honmei, partners, active, oddsOf = null, tiers = DEFAULT_TIERS) {
+export function planMix(types, pts, budget, honmei, partners, active, oddsOf = null, tiers = DEFAULT_TIERS, fieldSize = active.length) {
   const axes = toAxes(honmei), two = axes.length === 2;
   const legs2 = id => id === "umaren" || id === "wide" || id === "umatan";
-  const usable = MIX_TYPES.filter(t => types.includes(t.id) && active.length >= getMinHorses(t.id)
+  const usable = MIX_TYPES.filter(t => types.includes(t.id) && fieldSize >= getMinHorses(t.id)
     && (t.id === "tansho" || (legs2(t.id) ? two || partners.length >= 1 : partners.length >= (two ? 1 : 2))));
   if (!axes.length || usable.length === 0) return null;
   const tierCount = [0, 0, 0]; usable.forEach(t => tierCount[t.tier]++);

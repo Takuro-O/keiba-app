@@ -14,7 +14,7 @@ import BetTypeCard from "./BetTypeCard.jsx";
 /* ================================================================
    MixPlanner — 複数の券種を、役割ごとの比率で予算配分する
 ================================================================ */
-function MixPlanner({ active, model, honmei, partners, budget, remaining, savedBets, onSave }) {
+function MixPlanner({ active, fieldSize, model, honmei, partners, budget, remaining, savedBets, onSave }) {
   const [types, setTypes] = useState(["wide", "umaren", "sanrentan"]);
   const [pts, setPts] = useState({ ...MIX_MAXPTS });
   const [tiers, setTiers] = useState({ ...DEFAULT_TIERS });
@@ -22,7 +22,7 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
   const axes = toAxes(honmei);
   const axisKey = axes.map(h => h.num).join(",");
   const oddsOf = (combo, btId) => comboOdds(combo, btId, model);
-  const planned = planMix(types, pts, budget, honmei, partners, active, oddsOf, tiers);
+  const planned = planMix(types, pts, budget, honmei, partners, active, oddsOf, tiers, fieldSize);
   const [openAlt, setOpenAlt] = useState(null);   // { btId, j }
   // 券種の点数・案を変えたときは、その券種だけ自動に戻す。予算・軸・相手・券種の選択が変わったら全部戻す
   const sigOf = id => [pts[id], budget, axisKey, partners.map(h => h.num).join(","), types.join(",")].join("|");
@@ -30,7 +30,7 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
   const addAmount = (pl, j, d) => editRow(pl.btId, j, { stake:Math.max(100, pl.stakes[j] + d) });
   const swapTo = (btId, j, combo) => { editRow(btId, j, { nums:combo.map(h => h.num) }); setOpenAlt(null); };
   // 点数の増減の判断は points.js
-  const pointsCtx = { types, pts, tiers, budget, result, honmei, partners, active, oddsOf };
+  const pointsCtx = { types, pts, tiers, budget, result, honmei, partners, active, oddsOf, fieldSize };
   const step = (id, d) => {
     const act = stepAction(id, d, isPinned(id), pointsCtx);
     if (act.type === "add") return addRow(id, act.row);
@@ -105,7 +105,9 @@ export default function PlannerTab({ active, raceName, patternBudget, setPattern
       </div>
     );
   }
-  const { honmei, partners, filler, autoCount } = picks;
+  const { honmei, partners, filler, autoCount, strict } = picks;
+  // ○があるときは、自動の買い目も入れ替え候補も◎と○の馬だけから選ぶ
+  const pool = strict ? active.filter(h => [...honmei, ...partners].some(m => m.num === h.num)) : active;
   if (!honmei.length) {   // ○だけで◎がないと、買い目を組めない
     return (
       <div style={{ ...CARD, textAlign:"center", padding:32, color:C.faint }}>
@@ -141,13 +143,13 @@ export default function PlannerTab({ active, raceName, patternBudget, setPattern
           <div style={{ fontSize:11, color:C.muted, marginTop:8 }}>
             {autoCount > 0 && `印がないので、オッズ上位${autoCount}頭を◎○にしています。`}
             {autoCount > 0 && filler.length > 0 && " "}
-            {filler.length > 0 && `相手の印が足りないので、${filler.map(h => `${h.num}番`).join("、")}を補いました。`}
+            {filler.length > 0 && `○がないので、${filler.map(h => `${h.num}番`).join("、")}を${autoCount > 0 ? "相手に足しています" : "相手にしています"}。`}
           </div>
         )}
       </div>
 
       {budget >= 100
-        ? <MixPlanner active={active} model={model} honmei={honmei} partners={partners} budget={budget} remaining={remaining} savedBets={saved.filter(x => isCurrentRace(x, raceName, active)).flatMap(x => x.bets)} onSave={onSave} />
+        ? <MixPlanner active={pool} fieldSize={active.length} model={model} honmei={honmei} partners={partners} budget={budget} remaining={remaining} savedBets={saved.filter(x => isCurrentRace(x, raceName, active)).flatMap(x => x.bets)} onSave={onSave} />
         : <div style={{ ...CARD, textAlign:"center", fontSize:13, color:C.muted }}>
             {remaining < 100 ? "合計予算を使い切りました。予算を増やすか、保存を削除してください。" : "今回使う額を100円以上にしてください。"}
           </div>}

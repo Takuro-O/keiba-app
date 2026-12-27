@@ -1,5 +1,5 @@
 // 券種ごとの点数の増減。画面に依存しない純粋な関数（テストは points.test.js）
-// ctx: { types, pts, tiers, budget, result, honmei, partners, active, oddsOf }
+// ctx: { types, pts, tiers, budget, result, honmei, partners, active, oddsOf, fieldSize }
 import { allAlternatives, planMix, maxPoints, tierLabel, calcPayout, toAxes } from "./logic.js";
 
 const planOf = (result, id) => result?.plans.find(x => x.btId === id);
@@ -19,10 +19,10 @@ export function nextPoint(id, ctx) {
 /** ＋で本当に1点増えるか（予算や候補の都合で増えないときは false） */
 export function canIncrease(id, ctx) {
   if (nextPoint(id, ctx)) return true;
-  const { types, pts, tiers, budget, result, honmei, partners, active, oddsOf } = ctx;
+  const { types, pts, tiers, budget, result, honmei, partners, active, oddsOf, fieldSize } = ctx;
   const n = countOf(result, id);
   if (n < 1 || n >= limitOf(id, ctx)) return false;
-  const r = planMix(types, { ...pts, [id]: n + 1 }, budget, honmei, partners, active, oddsOf, tiers);
+  const r = planMix(types, { ...pts, [id]: n + 1 }, budget, honmei, partners, active, oddsOf, tiers, fieldSize);
   return countOf(r, id) > n;
 }
 

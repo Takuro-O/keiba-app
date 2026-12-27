@@ -5,8 +5,8 @@ const byOdds = (a, b) => (Number(a.odds) || 999) - (Number(b.odds) || 999);
 /**
  * 出走馬の印から、軸と相手を決める。
  * 印が1つもなければ、単勝オッズの低い順に◎1頭と○3頭にする（馬名がある馬だけ）。
- * 相手が4頭に満たないときは、印のない馬を単勝オッズの低い順に補う。
- * 戻り値: { honmei, partners, filler, autoCount }。autoCount は自動で印を付けた頭数（印があれば0）。
+ * ○を付けたときは、◎と○の馬だけを使う（strict）。○がないときは、印のない馬を単勝オッズの低い順に補って相手を4頭にする。
+ * 戻り値: { honmei, partners, filler, autoCount, strict }。autoCount は自動で印を付けた頭数（印があれば0）。
  * 印も馬名もなければ null
  */
 export function pickHorses(active) {
@@ -23,9 +23,10 @@ export function pickHorses(active) {
   }
 
   const honmei = honmeiList.slice(0, 2);   // 軸（1頭か2頭）
-  const filler = honmei.length
+  const strict = autoCount === 0 && partnerList.length > 0;
+  const filler = honmei.length && !strict
     ? active.filter(h => !honmei.some(a => a.num === h.num) && !partnerList.some(m => m.num === h.num) && Number(h.odds) >= 1)
         .sort((a, b) => Number(a.odds) - Number(b.odds)).slice(0, Math.max(0, 4 - partnerList.length))
     : [];
-  return { honmei, partners:[...partnerList, ...filler], filler, autoCount };
+  return { honmei, partners:[...partnerList, ...filler], filler, autoCount, strict };
 }
