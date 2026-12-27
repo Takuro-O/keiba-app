@@ -5,6 +5,7 @@ import { makeOddsModel } from "../oddsModel.js";
 import { allAlternatives, DEFAULT_TIERS, TIER_NAMES, tierLabel, calcPayout, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix, toAxes, maxPoints } from "../logic.js";
 import { fmt, BET_TYPES, comboOdds, sumStake } from "../bets.js";
 import { usePlanEdits } from "../usePlanEdits.js";
+import { pickHorses } from "../picks.js";
 import { TierBadge, Checks } from "./common.jsx";
 
 /* ================================================================
@@ -181,37 +182,15 @@ export default function PatternTab({ active, raceName, patternBudget, setPattern
   // 今回使う額。入力していなければ、合計予算の残りをそのまま使う
   const budget    = runBudget === null ? Math.max(0, Math.floor(remaining / 100) * 100) : Number(runBudget) || 0;
   const model  = makeOddsModel(active);   // 単勝オッズからの推定（全馬の単勝オッズが必要）
-  const hasAnyMark = active.some(h => h.mark);
-  let useAutoMark = false;
-
-  // 印ごとの馬リスト
-  let honmei_list, partner_list;
-  if (hasAnyMark) {
-    honmei_list  = active.filter(h => h.mark==="◎");
-    partner_list = active.filter(h => h.mark==="○");
-  } else {
-    const named = active.filter(h => h.name);
-    if (!named.length) {
-      return (
-        <div style={{ ...CARD, textAlign:"center", padding:32, color:C.faint }}>
-                    <div>馬入力タブで馬名を入力してください</div>
-        </div>
-      );
-    }
-    useAutoMark = true;
-    const sorted = [...named].sort((a,b) => (Number(a.odds)||999)-(Number(b.odds)||999));
-    honmei_list = sorted.slice(0,1); partner_list = sorted.slice(1,4);
+  const picks = pickHorses(active);   // 軸と相手。中身は picks.js
+  if (!picks) {
+    return (
+      <div style={{ ...CARD, textAlign:"center", padding:32, color:C.faint }}>
+        <div>馬入力タブで馬名を入力してください</div>
+      </div>
+    );
   }
-
-  const honmei = honmei_list.slice(0, 2);   // 軸（1頭か2頭）
-  const marked_partners = partner_list;
-  // 相手が4頭に満たないときは、印のない馬を単勝オッズの低い順に補う
-  const filler = honmei.length
-    ? active.filter(h => !honmei.some(a => a.num === h.num) && !marked_partners.some(m => m.num === h.num) && Number(h.odds) >= 1)
-        .sort((a, b) => Number(a.odds) - Number(b.odds)).slice(0, Math.max(0, 4 - marked_partners.length))
-    : [];
-  const all_partners = [...marked_partners, ...filler];
-
+  const { honmei, partners, filler, autoCount } = picks;
 
   return (
     <>
@@ -236,17 +215,17 @@ export default function PatternTab({ active, raceName, patternBudget, setPattern
             残り ¥{fmt(remaining)}{saved.length > 0 && `（保存済み ¥${fmt(total - remaining)}）`}
           </span>
         </div>
-        {(useAutoMark || filler.length > 0) && (
+        {(autoCount > 0 || filler.length > 0) && (
           <div style={{ fontSize:11, color:C.muted, marginTop:8 }}>
-            {useAutoMark && `印がないので、オッズ上位${honmei_list.length + partner_list.length}頭を◎○にしています。`}
-            {useAutoMark && filler.length > 0 && " "}
+            {autoCount > 0 && `印がないので、オッズ上位${autoCount}頭を◎○にしています。`}
+            {autoCount > 0 && filler.length > 0 && " "}
             {filler.length > 0 && `相手の印が足りないので、${filler.map(h => `${h.num}番`).join("、")}を補いました。`}
           </div>
         )}
       </div>
 
       {budget >= 100
-        ? <MixPlanner active={active} model={model} honmei={honmei} partners={all_partners} budget={budget} remaining={remaining} savedBets={saved.filter(x => x.race === raceName).flatMap(x => x.bets)} onSave={onSave} />
+        ? <MixPlanner active={active} model={model} honmei={honmei} partners={partners} budget={budget} remaining={remaining} savedBets={saved.filter(x => x.race === raceName).flatMap(x => x.bets)} onSave={onSave} />
         : <div style={{ ...CARD, textAlign:"center", fontSize:13, color:C.muted }}>
             {remaining < 100 ? "合計予算を使い切りました。予算を増やすか、保存を削除してください。" : "今回使う額を100円以上にしてください。"}
           </div>}
