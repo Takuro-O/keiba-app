@@ -191,6 +191,13 @@ export default function PatternTab({ active, raceName, patternBudget, setPattern
     );
   }
   const { honmei, partners, filler, autoCount } = picks;
+  if (!honmei.length) {   // ○だけで◎がないと、買い目を組めない
+    return (
+      <div style={{ ...CARD, textAlign:"center", padding:32, color:C.faint }}>
+        <div>馬入力タブで、軸にする馬に◎をつけてください</div>
+      </div>
+    );
+  }
 
   return (
     <>
