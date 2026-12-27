@@ -1,47 +1,35 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { C, btn, tabStyle } from "./theme.js";
 import { makeHorses } from "./bets.js";
-import { restoreHorses, activeHorses, setHorse, toggleHorseMark, importHorses, shownCount } from "./horses.js";
+import { activeHorses, setHorse, toggleHorseMark, importHorses, shownCount } from "./horses.js";
 import { addSet, applyFix, estimateFor, changeStake, removeBet } from "./saved.js";
+import { loadState, saveState, clearState, restoreState } from "./storage.js";
 import HorseInputTab from "./components/HorseInputTab.jsx";
-import PatternTab from "./components/PlannerTab.jsx";
-import SavedSets from "./components/SavedTab.jsx";
+import PlannerTab from "./components/PlannerTab.jsx";
+import SavedTab from "./components/SavedTab.jsx";
 
 /* ================================================================
    KeibaApp — メイン
 ================================================================ */
-const STORAGE_KEY = "keiba-app-v1";
-function loadSaved() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
-}
-const SAVED = loadSaved();
+const INITIAL = restoreState(loadState());   // 保存の読み書きは storage.js
 
 export default function KeibaApp() {
-  const [raceName,      setRaceName]      = useState(SAVED?.raceName ?? "");
-  const [oddsTime,      setOddsTime]      = useState(SAVED?.oddsTime ?? null);
-  const [count,         setCount]         = useState(SAVED?.oddsTime ? SAVED.count : 18);   // 表示する馬番の数
-  const [horses,        setHorses]        = useState(() => restoreHorses(SAVED?.horses));
-  const [screen,        setScreen]        = useState({ ai:"ai", saved:"saved", bets:"saved" }[SAVED?.screen] ?? "input");
-  const [saved,         setSaved]         = useState(SAVED?.saved ?? []);
-  const [patternBudget, setPatternBudget] = useState(SAVED?.patternBudget ?? "1000");   // 合計予算
+  const [raceName,      setRaceName]      = useState(INITIAL.raceName);
+  const [oddsTime,      setOddsTime]      = useState(INITIAL.oddsTime);
+  const [count,         setCount]         = useState(INITIAL.count);
+  const [horses,        setHorses]        = useState(INITIAL.horses);
+  const [screen,        setScreen]        = useState(INITIAL.screen);
+  const [saved,         setSaved]         = useState(INITIAL.saved);
+  const [patternBudget, setPatternBudget] = useState(INITIAL.patternBudget);   // 合計予算
   const [runBudget,     setRunBudget]     = useState(null);   // 今回使う額。null は残りを自動で使う
 
-  // 変更のたびに端末へ自動保存（Setは配列に変換）
+  // 変更のたびに端末へ自動保存
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        raceName, count, horses,
-        screen, patternBudget, oddsTime, saved,
-      }));
-    } catch { /* 容量超過・プライベートモード等は無視 */ }
-  }, [raceName, count, horses, screen,
-      patternBudget, oddsTime, saved]);
+    saveState({ raceName, count, horses, screen, patternBudget, oddsTime, saved });
+  }, [raceName, count, horses, screen, patternBudget, oddsTime, saved]);
 
   const resetAll = useCallback(() => {
-    try { localStorage.removeItem(STORAGE_KEY); } catch { /* noop */ }
+    clearState();
     setRaceName(""); setOddsTime(null); setCount(18); setHorses(makeHorses()); setSaved([]);
     setPatternBudget("1000"); setRunBudget(null);
   }, []);
@@ -105,9 +93,9 @@ export default function KeibaApp() {
               onClick={() => setScreen("ai")}>買い目を作る →</button>
           </>
         )}
-        {screen==="saved" && <SavedSets saved={saved} onApply={applySavedFix} estimateFor={estimateSavedFix} onClear={clearSaved} onAmount={changeSavedStake} onRemoveBet={removeSavedBet} total={Number(patternBudget) || 0} onNext={() => setScreen("input")} />}
+        {screen==="saved" && <SavedTab saved={saved} onApply={applySavedFix} estimateFor={estimateSavedFix} onClear={clearSaved} onAmount={changeSavedStake} onRemoveBet={removeSavedBet} total={Number(patternBudget) || 0} onNext={() => setScreen("input")} />}
         {screen==="ai" && (
-          <PatternTab active={active} raceName={raceName} saved={saved} onSave={saveSet} runBudget={runBudget} setRunBudget={setRunBudget}
+          <PlannerTab active={active} raceName={raceName} saved={saved} onSave={saveSet} runBudget={runBudget} setRunBudget={setRunBudget}
             patternBudget={patternBudget} setPatternBudget={setPatternBudget}
             
           />

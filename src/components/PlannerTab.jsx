@@ -90,7 +90,7 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
   );
 }
 
-export default function PatternTab({ active, raceName, patternBudget, setPatternBudget, runBudget, setRunBudget, saved, onSave }) {
+export default function PlannerTab({ active, raceName, patternBudget, setPatternBudget, runBudget, setRunBudget, saved, onSave }) {
   const total     = Number(patternBudget) || 0;
   const remaining = total - sumStake(saved.flatMap(x => x.bets));
   // 今回使う額。入力していなければ、合計予算の残りをそのまま使う

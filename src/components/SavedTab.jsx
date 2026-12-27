@@ -6,7 +6,7 @@ import { MIX_TYPES } from "../logic.js";
 import { fmt, BET_TYPES, betTypeOf, betNums, sumStake, forCheck } from "../bets.js";
 import { ConfirmDialog, Checks } from "./common.jsx";
 
-export default function SavedSets({ saved, onApply, estimateFor, onClear, onAmount, onRemoveBet, total, onNext }) {
+export default function SavedTab({ saved, onApply, estimateFor, onClear, onAmount, onRemoveBet, total, onNext }) {
   const [confirm, setConfirm] = useState(false);
   const [copied, setCopied] = useState(false);
   if (!saved.length) return (
