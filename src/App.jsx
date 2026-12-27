@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { C, btn, tabStyle } from "./theme.js";
 import { makeHorses } from "./bets.js";
+import { restoreHorses, activeHorses, setHorse, toggleHorseMark, importHorses, shownCount } from "./horses.js";
 import { addSet, applyFix, estimateFor, changeStake, removeBet } from "./saved.js";
 import HorseInputTab from "./components/HorseInputTab.jsx";
 import PatternTab from "./components/PlannerTab.jsx";
@@ -22,7 +23,7 @@ export default function KeibaApp() {
   const [raceName,      setRaceName]      = useState(SAVED?.raceName ?? "");
   const [oddsTime,      setOddsTime]      = useState(SAVED?.oddsTime ?? null);
   const [count,         setCount]         = useState(SAVED?.oddsTime ? SAVED.count : 18);   // 表示する馬番の数
-  const [horses,        setHorses]        = useState(() => Array.isArray(SAVED?.horses) && SAVED.horses.length === 18 ? SAVED.horses.map(h => h.mark && h.mark !== "◎" ? { ...h, mark:"○" } : h) : makeHorses());
+  const [horses,        setHorses]        = useState(() => restoreHorses(SAVED?.horses));
   const [screen,        setScreen]        = useState({ ai:"ai", saved:"saved", bets:"saved" }[SAVED?.screen] ?? "input");
   const [saved,         setSaved]         = useState(SAVED?.saved ?? []);
   const [patternBudget, setPatternBudget] = useState(SAVED?.patternBudget ?? "1000");   // 合計予算
@@ -45,40 +46,13 @@ export default function KeibaApp() {
     setPatternBudget("1000"); setRunBudget(null);
   }, []);
 
-  // 出走馬。取消馬と、何も入力していない行は除く
-  const active   = useMemo(() => horses.slice(0, count).filter(h => !h.scratched && (h.name || h.odds || h.mark)), [horses, count]);
-  const setHorseField = useCallback((i, field, val) => {
-    setHorses(prev => { const n=[...prev]; n[i]={...n[i],[field]:val}; return n; });
-  }, []);
-
-  const toggleMark = useCallback((i, mark) => {
-    setHorses(prev => {
-      // ◎は2頭まで。3頭目を付けたら、先に付けた方を外す
-      const axes = prev.map((h, j) => ({ h, j })).filter(x => x.h.mark === "◎" && x.j !== i)
-        .sort((a, b) => (a.h.axisAt || 0) - (b.h.axisAt || 0));
-      const drop = mark === "◎" && prev[i].mark !== "◎" && axes.length >= 2 ? axes[0].j : -1;
-      return prev.map((h, j) => {
-        if (j === i) return { ...h, mark: h.mark === mark ? "" : mark, axisAt: Date.now() };
-        if (j === drop) return { ...h, mark:"" };
-        return h;
-      });
-    });
-  }, []);
-  const importRace = useCallback(parsed => {
-    setHorses(prev => {
-      const next = makeHorses();
-      parsed.horses.forEach(h => {
-        const i = h.num - 1;
-        if (i < 0 || i >= 18) return;
-        const old = prev[i];
-        // 同じ馬（または未入力だった枠）の印は引き継ぐ。取消馬の印は外す
-        const keep = !h.scratched && old.mark && (!old.name || old.name === h.name);
-        next[i] = { ...next[i], name:h.name, odds:h.odds,
-                    scratched:h.scratched, mark:keep ? old.mark : "" };
-      });
-      return next;
-    });
-    setCount(Math.min(18, Math.max(parsed.maxNum, 6)));
+  // 馬の入力・印・取り込み。中身は horses.js
+  const active        = useMemo(() => activeHorses(horses, count), [horses, count]);
+  const setHorseField = useCallback((i, field, val) => setHorses(prev => setHorse(prev, i, field, val)), []);
+  const toggleMark    = useCallback((i, mark) => setHorses(prev => toggleHorseMark(prev, i, mark, Date.now())), []);
+  const importRace    = useCallback(parsed => {
+    setHorses(prev => importHorses(prev, parsed));
+    setCount(shownCount(parsed.maxNum));
     setOddsTime(Date.now());
   }, []);
 
