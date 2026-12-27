@@ -42,6 +42,7 @@ export const btn = (on, color=C.navy) => ({
   padding:"8px 14px", borderRadius:8, border:"none", cursor:"pointer", fontSize:13, fontWeight:600,
   background:on ? color : C.line, color:on ? C.white : C.sub,
 });
+export const stepBtn = { ...btn(false), padding:"2px 12px", fontSize:16, lineHeight:"24px" };   // −と＋のボタン
 export const markBtnStyle = (m, sel) => ({
   padding:"5px 10px", borderRadius:6, fontWeight:700, fontSize:14, cursor:"pointer", minWidth:34, textAlign:"center",
   border:`2px solid ${sel ? MARK_COLOR[m] : C.line}`,

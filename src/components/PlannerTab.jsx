@@ -2,11 +2,12 @@
 import { useState } from "react";
 import { C, INP, CARD, btn } from "../theme.js";
 import { makeOddsModel } from "../oddsModel.js";
-import { allAlternatives, DEFAULT_TIERS, TIER_NAMES, tierLabel, calcPayout, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix, toAxes, maxPoints } from "../logic.js";
-import { fmt, BET_TYPES, comboOdds, sumStake } from "../bets.js";
+import { allAlternatives, DEFAULT_TIERS, tierLabel, calcPayout, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix, toAxes, maxPoints } from "../logic.js";
+import { fmt, typeName, comboOdds, sumStake } from "../bets.js";
 import { usePlanEdits } from "../usePlanEdits.js";
 import { pickHorses } from "../picks.js";
-import { TierBadge, Checks } from "./common.jsx";
+import { Checks } from "./common.jsx";
+import BetTypeCard from "./BetTypeCard.jsx";
 
 /* ================================================================
    MixPlanner — 複数の券種を、役割ごとの比率で予算配分する
@@ -52,11 +53,6 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
     const r = planMix(types, { ...pts, [id]: n + 1 }, budget, honmei, partners, active, oddsOf, tiers);
     return (r?.plans.find(x => x.btId === id)?.combos.length ?? 0) > n;
   };
-  const typeName = id => BET_TYPES.find(b => b.id === id).name;
-  const sep = id => BET_TYPES.find(b => b.id === id).ordered ? "→" : "-";
-  const stepBtn = { ...btn(false), padding:"2px 12px", fontSize:16, lineHeight:"24px" };
-  const nums = (c, id) => c.map(h => h.num).join(sep(id));
-  const names = (c, id) => c.map(h => h.name || `${h.num}番`).join(BET_TYPES.find(x => x.id === id)?.ordered ? "→" : "・");
   const currentBets = (result?.plans ?? []).flatMap(pl => pl.combos.map((combo, j) => ({ btId:pl.btId, combo, stake:pl.stakes[j], odds:oddsOf(combo, pl.btId) })));
   const totalPts = result ? result.plans.reduce((a, pl) => a + pl.combos.length, 0) : 0;
   return (
@@ -74,81 +70,15 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
       {!result && <div style={{ fontSize:12, color:C.faint }}>{types.length ? "選んだ案で組める買い目がありません。案や予算、点数を変えてください。" : "券種を選んでください。"}</div>}
       {MIX_TYPES.filter(t => types.includes(t.id)).map(t => {
         const pl = result?.plans.find(x => x.btId === t.id);
-        const sk = result?.skipped.find(x => x.btId === t.id);
         return (
-          <div key={t.id} style={{ border:`1px solid ${C.line}`, borderRadius:10, padding:10, marginBottom:8 }}>
-            <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-              <span style={{ fontWeight:800, fontSize:14, color:C.text, minWidth:52 }}>{typeName(t.id)}</span>
-              {t.id !== "tansho" && (
-                <>
-                  <button style={{ ...stepBtn, opacity:actualPts(t.id) > 1 ? 1 : 0.35 }} disabled={actualPts(t.id) <= 1} onClick={() => step(t.id, -1)} aria-label={`${typeName(t.id)}の点数を減らす`}>−</button>
-                  <span style={{ minWidth:28, textAlign:"center", fontWeight:700, fontSize:13 }}>{pl ? pl.combos.length : 0}点</span>
-                  <button style={{ ...stepBtn, opacity:canInc(t.id) ? 1 : 0.35 }} disabled={!canInc(t.id)} onClick={() => step(t.id, 1)} aria-label={`${typeName(t.id)}の点数を増やす`}>＋</button>
-                  <span style={{ display:"flex", gap:4, marginLeft:"auto" }} role="group" aria-label={`${typeName(t.id)}の案`}>
-                    {TIER_NAMES.map(n => (
-                      <button key={n} style={{ ...btn(tiers[t.id] === n, C.navy), padding:"4px 10px", fontSize:12 }}
-                        onClick={() => { unpin(t.id); setTiers(v => ({ ...v, [t.id]: n })); }} aria-pressed={tiers[t.id] === n}
-                        aria-label={`${typeName(t.id)}を${n}案にする`}>{n}</button>
-                    ))}
-                  </span>
-                </>
-              )}
-              {pl && t.id === "tansho" && <span style={{ marginLeft:"auto", fontWeight:700, fontSize:13 }}>¥{fmt(pl.stakes.reduce((a, b) => a + b, 0))}</span>}
-            </div>
-            {sk && <div style={{ fontSize:12, color:C.warn, marginTop:6 }}>{sk.reason}。{sk.reason === "予算が足りません" ? "予算を増やすか、券種を減らしてください。" : "案を変えてください。"}</div>}
-            {pl && pl.combos.map((c, j) => {
-              const odds = oddsOf(c, pl.btId), est = pl.btId !== "tansho";
-              const isOpen = openAlt && openAlt.btId === pl.btId && openAlt.j === j;
-              // 入れ替え候補は、案に関係なく全部（オッズの低い順）
-              const alts = pl.btId === "tansho" ? [] : allAlternatives(pl.btId, honmei, partners, active, oddsOf)
-                .filter(a => !pl.combos.some(x => nums(x, pl.btId) === nums(a.combo, pl.btId)));
-              return (
-                <div key={j} style={{ borderTop:`1px solid ${C.bg}`, marginTop:8, paddingTop:8 }}>
-                  {/* 行をタップすると、金額と買い目の変更が開く */}
-                  <button type="button" onClick={() => setOpenAlt(isOpen ? null : { btId:pl.btId, j })}
-                    aria-expanded={isOpen} aria-label={`${nums(c, pl.btId)}を編集する`}
-                    style={{ display:"block", width:"100%", padding:"2px 0", border:"none", background:"none", cursor:"pointer", textAlign:"left", fontFamily:"inherit", fontVariantNumeric:"tabular-nums" }}>
-                    <span style={{ display:"flex", alignItems:"center", gap:6 }}>
-                      <span style={{ fontWeight:800, fontSize:15, color:C.text }}>{nums(c, pl.btId)}</span>
-                      {odds > 0 && <TierBadge payout={calcPayout(odds, pl.stakes[j])} totalStake={budget} />}
-                      <span style={{ marginLeft:"auto", fontWeight:700, fontSize:14, color:C.text }}>¥{fmt(pl.stakes[j])}</span>
-                      <span aria-hidden="true" style={{ width:14, textAlign:"right", color:C.faint }}>{isOpen ? "▴" : "▾"}</span>
-                    </span>
-                    <span style={{ display:"block", fontSize:12, color:C.sub, margin:"2px 0" }}>{names(c, pl.btId)}</span>
-                    {odds > 0 && <span style={{ display:"block", fontSize:12, color:C.muted }}>{est ? "目安" : ""}{odds}倍 → 払戻 ¥{fmt(calcPayout(odds, pl.stakes[j]))}</span>}
-                  </button>
-                  {isOpen && (
-                    <div style={{ marginTop:6, padding:8, background:C.panel, borderRadius:8 }}>
-                      <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:alts.length ? 8 : 0 }}>
-                        <span style={{ fontSize:12, color:C.sub, marginRight:"auto" }}>金額</span>
-                        <button style={{ ...stepBtn, opacity:pl.stakes[j] > 100 ? 1 : 0.35 }} disabled={pl.stakes[j] <= 100}
-                          onClick={() => addAmount(pl, j, -100)} aria-label={`${nums(c, pl.btId)}の金額を減らす`}>−</button>
-                        <span style={{ minWidth:54, textAlign:"center", fontWeight:700, fontSize:13 }}>¥{fmt(pl.stakes[j])}</span>
-                        <button style={stepBtn} onClick={() => addAmount(pl, j, 100)} aria-label={`${nums(c, pl.btId)}の金額を増やす`}>＋</button>
-                      </div>
-                      {alts.length > 0 && (
-                        <select value="" aria-label={`${j + 1}点目の買い目を選ぶ`} style={{ ...INP, padding:"9px 8px" }}
-                          onChange={e => {
-                            const a = alts.find(x => nums(x.combo, pl.btId) === e.target.value);
-                            if (a) swapTo(pl.btId, j, a.combo);
-                          }}>
-                          <option value="" disabled>買い目を選ぶ（{alts.length}件）</option>
-                          {alts.map(a => {
-                            const rest = a.combo.filter(h => !axes.some(x => x.num === h.num));
-                            return (
-                              <option key={nums(a.combo, pl.btId)} value={nums(a.combo, pl.btId)}>
-                                {nums(a.combo, pl.btId)}　約{a.odds}倍　{names(rest.length ? rest : a.combo, pl.btId)}
-                              </option>
-                            );
-                          })}
-                        </select>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+          <BetTypeCard key={t.id} btId={t.id} plan={pl} skipped={result?.skipped.find(x => x.btId === t.id)}
+            budget={budget} axes={axes} tier={tiers[t.id]} canInc={t.id !== "tansho" && canInc(t.id)} openRow={openAlt} oddsOf={oddsOf}
+            candidates={() => allAlternatives(t.id, honmei, partners, active, oddsOf)}
+            onStep={d => step(t.id, d)}
+            onTier={n => { unpin(t.id); setTiers(v => ({ ...v, [t.id]: n })); }}
+            onToggleRow={setOpenAlt}
+            onAmount={(j, d) => addAmount(pl, j, d)}
+            onSwap={(j, combo) => swapTo(t.id, j, combo)} />
         );
       })}
       <div style={{ fontSize:11, color:C.faint, marginBottom:8 }}>梅竹松は、払戻が今回使う額の何倍かです：梅1〜3倍、竹3〜9倍、松9倍以上。「目安」のオッズは単勝からの計算値なので、購入前に実際のオッズを確認してください。</div>

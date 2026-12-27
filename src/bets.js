@@ -24,3 +24,8 @@ export const betTypeOf   = b => BET_TYPES.find(x => x.id === b.btId) || BET_TYPE
 export const betNums     = b => b.combo.map(h => h.num).join(betTypeOf(b).ordered ? "→" : "-");
 export const sumStake    = list => list.reduce((s, b) => s + (Number(b.stake) || 0), 0);
 export const forCheck = b => ({ btId:b.btId, nums:b.combo.map(h => h.num), stake:Number(b.stake), odds:b.odds });
+export const typeName   = id => BET_TYPES.find(b => b.id === id).name;
+// 買い目の馬番と馬名の書き方。順番のある券種は → でつなぐ
+const isOrdered         = id => BET_TYPES.find(b => b.id === id)?.ordered;
+export const comboNums  = (combo, id) => combo.map(h => h.num).join(isOrdered(id) ? "→" : "-");
+export const comboNames = (combo, id) => combo.map(h => h.name || `${h.num}番`).join(isOrdered(id) ? "→" : "・");
