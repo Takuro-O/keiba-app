@@ -3,6 +3,7 @@ import { useState } from "react";
 import { buyingGuide } from "../buy.js";
 import { C, CARD, btn } from "../theme.js";
 import { MIX_TYPES } from "../logic.js";
+import { raceGroups, groupKey } from "../races.js";
 import { fmt, sumStake, forCheck } from "../bets.js";
 import { ConfirmDialog, Checks } from "./common.jsx";
 import BuyingGuide from "./BuyingGuide.jsx";
@@ -16,13 +17,14 @@ export default function SavedTab({ saved, onApply, estimateFor, onClear, onAmoun
     </div>
   );
   const all = saved.flatMap(x => x.bets);
-  // 保存の回は分けずに、券種の順に1つの一覧にする。レースが複数あるときだけレース名で分ける
+  // 保存の回は分けずに、券種の順に1つの一覧にする。レースが複数あるときだけ、レースごとに分ける
   const order = id => MIX_TYPES.findIndex(t => t.id === id);
-  const races = [...new Set(saved.map(x => x.race))];
-  const rowsOf = race => saved.filter(x => x.race === race)
+  const races = raceGroups(saved);
+  const entriesOf = key => saved.filter(x => groupKey(x) === key);
+  const rowsOf = key => entriesOf(key)
     .flatMap(x => x.bets.map((b, j) => ({ b, id:x.id, j })))
     .sort((p, q) => order(p.b.btId) - order(q.b.btId));
-  const guideOf = race => buyingGuide(rowsOf(race).map(({ b }) => forCheck(b)));
+  const guideOf = key => buyingGuide(rowsOf(key).map(({ b }) => forCheck(b)));
   return (
     <div style={CARD}>
       <div style={{ display:"flex", justifyContent:"space-between", fontSize:13, fontWeight:800, color:C.text, marginBottom:8 }}>
@@ -31,9 +33,9 @@ export default function SavedTab({ saved, onApply, estimateFor, onClear, onAmoun
       <div style={{ fontSize:13, fontWeight:700, marginBottom:8, color:total - sumStake(all) < 0 ? C.danger : C.sub }}>
         合計予算 ¥{fmt(total)} ・ {total - sumStake(all) < 0 ? `¥${fmt(sumStake(all) - total)} 超えています` : `残り ¥${fmt(total - sumStake(all))}`}
       </div>
-      {[...new Set(saved.map(x => x.race))].map(race =>
-        <Checks key={race} bets={saved.filter(x => x.race === race).flatMap(x => x.bets)}
-          onApply={(remove, add) => onApply(race, remove, add)} estimate={add => estimateFor(race, add)} />)}
+      {races.map(({ key }) =>
+        <Checks key={key} bets={entriesOf(key).flatMap(x => x.bets)}
+          onApply={(remove, add) => onApply(key, remove, add)} estimate={add => estimateFor(key, add)} />)}
       <BuyingGuide races={races} guideOf={guideOf} total={sumStake(all)} />
       <SavedBetList races={races} rowsOf={rowsOf} onAmount={onAmount} onRemoveBet={onRemoveBet} />
       {total - sumStake(all) >= 100 && (

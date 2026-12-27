@@ -6,6 +6,7 @@ import { allAlternatives, DEFAULT_TIERS, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planM
 import { fmt, typeName, comboOdds, sumStake } from "../bets.js";
 import { usePlanEdits } from "../usePlanEdits.js";
 import { pickHorses } from "../picks.js";
+import { isCurrentRace } from "../races.js";
 import { canIncrease, stepAction } from "../points.js";
 import { Checks } from "./common.jsx";
 import BetTypeCard from "./BetTypeCard.jsx";
@@ -146,7 +147,7 @@ export default function PlannerTab({ active, raceName, patternBudget, setPattern
       </div>
 
       {budget >= 100
-        ? <MixPlanner active={active} model={model} honmei={honmei} partners={partners} budget={budget} remaining={remaining} savedBets={saved.filter(x => x.race === raceName).flatMap(x => x.bets)} onSave={onSave} />
+        ? <MixPlanner active={active} model={model} honmei={honmei} partners={partners} budget={budget} remaining={remaining} savedBets={saved.filter(x => isCurrentRace(x, raceName, active)).flatMap(x => x.bets)} onSave={onSave} />
         : <div style={{ ...CARD, textAlign:"center", fontSize:13, color:C.muted }}>
             {remaining < 100 ? "合計予算を使い切りました。予算を増やすか、保存を削除してください。" : "今回使う額を100円以上にしてください。"}
           </div>}

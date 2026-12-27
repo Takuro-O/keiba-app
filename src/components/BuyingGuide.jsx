@@ -5,11 +5,11 @@ import { fmt, typeName } from "../bets.js";
 
 const price = g => g.points > 1 ? `各¥${fmt(g.stake)} × ${g.points}点 = ¥${fmt(g.stake * g.points)}` : `¥${fmt(g.stake)}`;
 
-/** races: レース名の一覧、guideOf: レースごとの買い方（buy.js）、total: 保存分の合計金額 */
+/** races: [{ key, label }]、guideOf: レースごとの買い方（buy.js）、total: 保存分の合計金額 */
 export default function BuyingGuide({ races, guideOf, total }) {
   const [copied, setCopied] = useState(false);
   function copyAll() {
-    const text = races.map(race => [...(races.length > 1 ? [race || "レース名なし"] : []), ...guideOf(race).map(g =>
+    const text = races.map(({ key, label }) => [...(races.length > 1 ? [label] : []), ...guideOf(key).map(g =>
       `【${typeName(g.btId)} ${g.way}】 ${g.detail}  ${price(g)}`)].join("\n")).join("\n\n")
       + `\n\n合計 ¥${total.toLocaleString()}`;
     navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); });
@@ -18,10 +18,10 @@ export default function BuyingGuide({ races, guideOf, total }) {
     <>
       <div style={{ background:C.cream, border:`1px solid ${C.creamLine}`, borderRadius:10, padding:"10px 12px", margin:"4px 0 8px" }}>
         <div style={{ fontSize:13, fontWeight:800, color:C.navy }}>買い方</div>
-        {races.map(race => (
-          <div key={race}>
-            {races.length > 1 && <div style={{ fontSize:12, fontWeight:700, color:C.sub, marginTop:8 }}>{race || "レース名なし"}</div>}
-            {guideOf(race).map((g, i) => (
+        {races.map(({ key, label }) => (
+          <div key={key}>
+            {races.length > 1 && <div style={{ fontSize:12, fontWeight:700, color:C.sub, marginTop:8 }}>{label}</div>}
+            {guideOf(key).map((g, i) => (
               <div key={i} style={{ marginTop:8 }}>
                 <div style={{ fontSize:13, fontWeight:700, color:C.text }}>{typeName(g.btId)}　{g.way}</div>
                 <div style={{ fontSize:15, fontWeight:800, color:C.text }}>{g.detail}</div>

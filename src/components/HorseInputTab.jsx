@@ -7,15 +7,16 @@ import HorseList from "./HorseList.jsx";
 
 export default function HorseInputTab({ horses, count, raceName, setRaceName, setHorseField, toggleMark, onReset, onImport, oddsTime }) {
   const [confirm, setConfirm] = useState(false);
+  const [resets,  setResets]  = useState(0);   // 消去のたびに、取り込み欄を最初の状態に戻す
   const rows    = horses.slice(0, count);
   const runners = rows.filter(h => !h.scratched).length;
 
   return (
     <>
       {confirm && <ConfirmDialog message="馬の入力と保存した買い目を、すべて削除します。よろしいですか？"
-        onConfirm={() => { setConfirm(false); onReset(); }} onCancel={() => setConfirm(false)} />}
+        onConfirm={() => { setConfirm(false); onReset(); setResets(n => n + 1); }} onCancel={() => setConfirm(false)} />}
 
-      <ImportPanel onImport={onImport} oddsTime={oddsTime} />
+      <ImportPanel key={resets} onImport={onImport} oddsTime={oddsTime} />
 
       <div style={CARD}>
         <div style={{ display:"flex", gap:10, flexWrap:"wrap" }}>

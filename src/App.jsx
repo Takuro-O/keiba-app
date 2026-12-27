@@ -4,6 +4,7 @@ import { makeHorses } from "./bets.js";
 import { activeHorses, setHorse, toggleHorseMark, importHorses, shownCount } from "./horses.js";
 import { addSet, applyFix, estimateFor, changeStake, removeBet } from "./saved.js";
 import { loadState, saveState, clearState, restoreState } from "./storage.js";
+import { namesOf, sameRace } from "./races.js";
 import HorseInputTab from "./components/HorseInputTab.jsx";
 import PlannerTab from "./components/PlannerTab.jsx";
 import SavedTab from "./components/SavedTab.jsx";
@@ -39,20 +40,22 @@ export default function KeibaApp() {
   const setHorseField = useCallback((i, field, val) => setHorses(prev => setHorse(prev, i, field, val)), []);
   const toggleMark    = useCallback((i, mark) => setHorses(prev => toggleHorseMark(prev, i, mark, Date.now())), []);
   const importRace    = useCallback(parsed => {
+    // 別の出馬表なら、前のレース名を残さない
+    if (!sameRace(namesOf(horses), namesOf(parsed.horses))) setRaceName("");
     setHorses(prev => importHorses(prev, parsed));
     setCount(shownCount(parsed.maxNum));
     setOddsTime(Date.now());
-  }, []);
+  }, [horses]);
 
   // 保存した買い目の操作。中身は saved.js
   const saveSet = (list, axes) => {
     setRunBudget(null);
     setScreen("saved");
-    setSaved(prev => addSet(prev, { id:Date.now(), race:raceName, axes, list }));
+    setSaved(prev => addSet(prev, { id:Date.now(), race:raceName, axes, list, runners:namesOf(horses) }));
   };
   const clearSaved       = () => setSaved([]);
-  const applySavedFix    = (race, remove, add) => setSaved(prev => applyFix(prev, race, remove, add));
-  const estimateSavedFix = (race, add) => estimateFor(saved, { raceName, active }, race, add);
+  const applySavedFix    = (key, remove, add) => setSaved(prev => applyFix(prev, key, remove, add));
+  const estimateSavedFix = (key, add) => estimateFor(saved, { raceName, active }, key, add);
   const changeSavedStake = (id, j, d) => setSaved(prev => changeStake(prev, id, j, d));
   const removeSavedBet   = (id, j) => setSaved(prev => removeBet(prev, id, j));
 
