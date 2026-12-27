@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { C, btn, tabStyle } from "./theme.js";
-import { makeOddsModel } from "./oddsModel.js";
 import { makeHorses } from "./bets.js";
+import { addSet, applyFix, estimateFor, changeStake, removeBet } from "./saved.js";
 import HorseInputTab from "./components/HorseInputTab.jsx";
 import PatternTab from "./components/PlannerTab.jsx";
 import SavedSets from "./components/SavedTab.jsx";
@@ -82,40 +82,17 @@ export default function KeibaApp() {
     setOddsTime(Date.now());
   }, []);
 
-  const saveSet   = (list, axes) => { setRunBudget(null); setScreen("saved"); setSaved(prev => [...prev, {
-    id: Date.now(), race: raceName, axes,
-    bets: list.map(b => ({ btId:b.btId, stake:Number(b.stake), odds:b.odds, combo:b.combo.map(h => ({ num:h.num, name:h.name })) })),
-  }]); };
-  const clearSaved = () => setSaved([]);
-  // 指摘の直し方を反映する。番号は、そのレースの保存分を順に並べたもの
-  const applyFix = (race, remove, add) => setSaved(prev => {
-    let n = 0;
-    return prev.map(x => {
-      if (x.race !== race) return x;
-      const bets = x.bets.flatMap(b => {
-        const i = n++;
-        if (!remove.includes(i)) return [b];
-        if (!add || i !== remove[0]) return [];
-        const combo = add.nums.map(num => ({ num, name:x.bets.flatMap(y => y.combo).find(h => h.num === num)?.name ?? "" }));
-        return [{ btId:add.btId, stake:add.stake, odds:add.odds, combo }];
-      });
-      return { ...x, bets };
-    }).filter(x => x.bets.length > 0);
-  });
-  // 置き換え先の目安オッズ。いま取り込んでいるレースの馬と一致するときだけ出す
-  const estimateFor = (race, add) => {
-    if (race !== raceName) return null;
-    const names = new Map(saved.filter(x => x.race === race).flatMap(x => x.bets.flatMap(b => b.combo)).map(h => [h.num, h.name]));
-    const combo = add.nums.map(n => active.find(h => h.num === n && h.name === names.get(n)));
-    if (!combo.every(Boolean)) return null;
-    return makeOddsModel(active)?.(combo, add.btId)?.mid ?? null;
+  // 保存した買い目の操作。中身は saved.js
+  const saveSet = (list, axes) => {
+    setRunBudget(null);
+    setScreen("saved");
+    setSaved(prev => addSet(prev, { id:Date.now(), race:raceName, axes, list }));
   };
-  const changeSavedStake = (id, j, d) => setSaved(prev => prev.map(x => x.id !== id ? x
-    : { ...x, bets:x.bets.map((b, i) => i === j ? { ...b, stake:Math.max(100, b.stake + d) } : b) }));
-  // 最後の1点を消したら、その保存ごとなくす
-  const removeSavedBet = (id, j) => setSaved(prev => prev
-    .map(x => x.id !== id ? x : { ...x, bets:x.bets.filter((_, i) => i !== j) })
-    .filter(x => x.bets.length > 0));
+  const clearSaved       = () => setSaved([]);
+  const applySavedFix    = (race, remove, add) => setSaved(prev => applyFix(prev, race, remove, add));
+  const estimateSavedFix = (race, add) => estimateFor(saved, { raceName, active }, race, add);
+  const changeSavedStake = (id, j, d) => setSaved(prev => changeStake(prev, id, j, d));
+  const removeSavedBet   = (id, j) => setSaved(prev => removeBet(prev, id, j));
 
   const TABS = [
     { id:"input",   label:"馬入力" },
@@ -154,7 +131,7 @@ export default function KeibaApp() {
               onClick={() => setScreen("ai")}>買い目を作る →</button>
           </>
         )}
-        {screen==="saved" && <SavedSets saved={saved} onApply={applyFix} estimateFor={estimateFor} onClear={clearSaved} onAmount={changeSavedStake} onRemoveBet={removeSavedBet} total={Number(patternBudget) || 0} onNext={() => setScreen("input")} />}
+        {screen==="saved" && <SavedSets saved={saved} onApply={applySavedFix} estimateFor={estimateSavedFix} onClear={clearSaved} onAmount={changeSavedStake} onRemoveBet={removeSavedBet} total={Number(patternBudget) || 0} onNext={() => setScreen("input")} />}
         {screen==="ai" && (
           <PatternTab active={active} raceName={raceName} saved={saved} onSave={saveSet} runBudget={runBudget} setRunBudget={setRunBudget}
             patternBudget={patternBudget} setPatternBudget={setPatternBudget}
