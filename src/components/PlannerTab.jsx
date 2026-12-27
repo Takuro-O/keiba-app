@@ -2,10 +2,11 @@
 import { useState } from "react";
 import { C, INP, CARD, btn } from "../theme.js";
 import { makeOddsModel } from "../oddsModel.js";
-import { allAlternatives, DEFAULT_TIERS, tierLabel, calcPayout, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix, toAxes, maxPoints } from "../logic.js";
+import { allAlternatives, DEFAULT_TIERS, MIX_TYPES, TIER_NAME, MIX_MAXPTS, planMix, toAxes } from "../logic.js";
 import { fmt, typeName, comboOdds, sumStake } from "../bets.js";
 import { usePlanEdits } from "../usePlanEdits.js";
 import { pickHorses } from "../picks.js";
+import { canIncrease, stepAction } from "../points.js";
 import { Checks } from "./common.jsx";
 import BetTypeCard from "./BetTypeCard.jsx";
 
@@ -17,9 +18,8 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
   const [pts, setPts] = useState({ ...MIX_MAXPTS });
   const [tiers, setTiers] = useState({ ...DEFAULT_TIERS });
   const toggle = id => setTypes(t => t.includes(id) ? t.filter(x => x !== id) : [...t, id]);
-  const axes = toAxes(honmei), two = axes.length === 2;
+  const axes = toAxes(honmei);
   const axisKey = axes.map(h => h.num).join(",");
-  const maxPts = id => maxPoints(id, partners.length, two);
   const oddsOf = (combo, btId) => comboOdds(combo, btId, model);
   const planned = planMix(types, pts, budget, honmei, partners, active, oddsOf, tiers);
   const [openAlt, setOpenAlt] = useState(null);   // { btId, j }
@@ -28,30 +28,14 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
   const { result, isPinned, editRow, addRow, removeLastRow, unpin } = usePlanEdits({ planned, types, active, sigOf });
   const addAmount = (pl, j, d) => editRow(pl.btId, j, { stake:Math.max(100, pl.stakes[j] + d) });
   const swapTo = (btId, j, combo) => { editRow(btId, j, { nums:combo.map(h => h.num) }); setOpenAlt(null); };
-  // 点数は、画面に出ている実際の点数を基準に増減する
-  const actualPts = id => result?.plans.find(x => x.btId === id)?.combos.length ?? 0;
-  // 使う額が100円以上残っていれば、案に合う買い目を100円で1点足す（ほかの買い目は変えない）
-  const nextPoint = id => {
-    if (id === "tansho" || (result?.total ?? 0) + 100 > budget || actualPts(id) >= maxPts(id)) return null;
-    const used = new Set((result?.plans.find(x => x.btId === id)?.combos ?? []).map(c => c.map(h => h.num).join("-")));
-    return allAlternatives(id, honmei, partners, active, oddsOf)
-      .find(a => !used.has(a.combo.map(h => h.num).join("-")) && tierLabel(calcPayout(a.odds, 100), budget) === tiers[id]) ?? null;
-  };
+  // 点数の増減の判断は points.js
+  const pointsCtx = { types, pts, tiers, budget, result, honmei, partners, active, oddsOf };
   const step = (id, d) => {
-    const add = d > 0 ? nextPoint(id) : null;
-    if (add) return addRow(id, { nums:add.combo.map(h => h.num), stake:100 });
-    if (d < 0 && isPinned(id)) return removeLastRow(id);
-    // 残りがないときは、その券種の枠の中で点数を組み直す
+    const act = stepAction(id, d, isPinned(id), pointsCtx);
+    if (act.type === "add") return addRow(id, act.row);
+    if (act.type === "removeLast") return removeLastRow(id);
     unpin(id);
-    setPts(p => ({ ...p, [id]: Math.min(maxPts(id), Math.max(1, actualPts(id) + d)) }));
-  };
-  // ＋で本当に1点増えるか（予算や候補の都合で増えないときは押せなくする）
-  const canInc = id => {
-    if (nextPoint(id)) return true;
-    const n = actualPts(id);
-    if (n < 1 || n >= maxPts(id)) return false;
-    const r = planMix(types, { ...pts, [id]: n + 1 }, budget, honmei, partners, active, oddsOf, tiers);
-    return (r?.plans.find(x => x.btId === id)?.combos.length ?? 0) > n;
+    setPts(p => ({ ...p, [id]: act.points }));
   };
   const currentBets = (result?.plans ?? []).flatMap(pl => pl.combos.map((combo, j) => ({ btId:pl.btId, combo, stake:pl.stakes[j], odds:oddsOf(combo, pl.btId) })));
   const totalPts = result ? result.plans.reduce((a, pl) => a + pl.combos.length, 0) : 0;
@@ -72,7 +56,7 @@ function MixPlanner({ active, model, honmei, partners, budget, remaining, savedB
         const pl = result?.plans.find(x => x.btId === t.id);
         return (
           <BetTypeCard key={t.id} btId={t.id} plan={pl} skipped={result?.skipped.find(x => x.btId === t.id)}
-            budget={budget} axes={axes} tier={tiers[t.id]} canInc={t.id !== "tansho" && canInc(t.id)} openRow={openAlt} oddsOf={oddsOf}
+            budget={budget} axes={axes} tier={tiers[t.id]} canInc={t.id !== "tansho" && canIncrease(t.id, pointsCtx)} openRow={openAlt} oddsOf={oddsOf}
             candidates={() => allAlternatives(t.id, honmei, partners, active, oddsOf)}
             onStep={d => step(t.id, d)}
             onTier={n => { unpin(t.id); setTiers(v => ({ ...v, [t.id]: n })); }}
