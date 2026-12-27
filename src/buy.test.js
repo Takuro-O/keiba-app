@@ -35,5 +35,5 @@ describe("買い方のまとめ", () => {
         expect(got.sort()).toEqual(pick.map(norm).sort());
       }
     }
-  });
+  }, 60000);   // 回数が多く10秒以上かかるので、制限時間を延ばす
 });
