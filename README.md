@@ -32,6 +32,7 @@ npm test        # 自動テスト（取り込み・オッズ推定・予算配�
 - `src/components/` — 画面（馬入力・買い目を作る・保存）と共通の部品
 - `src/components/BetTypeCard.jsx`、`BetRow.jsx` — 券種ごとのカードと、買い目1点の行
 - `src/components/BuyingGuide.jsx`、`SavedBetList.jsx` — 保存タブの買い方と、買い目の修正
+- `src/components/ImportPanel.jsx`、`HorseList.jsx` — 出馬表の取り込みと、馬の入力欄
 - `src/theme.js` — 色と、共通の見た目（色を変えるときはここ）
 - `src/usePlanEdits.js`、`src/pins.js` — 手で直した買い目の固定
 - `src/bets.js` — 馬券の種類と、買い目の小さな道具
